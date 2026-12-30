@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}CEO Agent · TRIPPIE AI STUDIO{% endblock %}
+{% block heading %}CEO agent workspace{% endblock %}
+
+{% block content %}
+<div class="page-intro">
+    <span class="eyebrow">COMMAND CENTRE · GEMINI AI</span>
+    <h1>Talk to your studio CEO.</h1>
+    <p>Discuss ideas, plan productions, review studio activity and design new agents.</p>
+</div>
+
+<div class="ceo-layout">
+    <section class="panel chat-panel">
+        <div class="chat-heading">
+            <div>
+                <h2>CEO conversation</h2>
+                <span class="tiny-note">Gemini 3.5 Flash Lite · Conversation history saved locally</span>
+            </div>
+            <span class="status active">AI CONNECTED</span>
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+            {% if not chat_history %}
+                <div class="chat-welcome">
+                    <div class="ceo-avatar">T</div>
+                    <h3>Welcome to your command centre.</h3>
+                    <p>I'm the CEO Agent. I can help coordinate your entertainment studio.</p>
+                    <p>Ask me about content ideas, production strategy, agents, quality control or analytics.</p>
+                </div>
+            {% endif %}
+
+            {% for message in chat_history %}
+                <div class="chat-message {{ 'owner-message' if message['role'] == 'user' else 'ceo-message' }}">
+                    <div class="message-label">
+                        {{ 'YOU' if message['role'] == 'user' else 'CEO AGENT' }}
+                    </div>
+                    <div class="message-content">{{ message['content'] }}</div>
+                    <div class="message-time">{{ message['created_at'] }}</div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <form method="post" class="chat-form">
+            <label for="message">Your instruction</label>
+            <textarea
+                id="message"
+                name="message"
+                rows="3"
+                maxlength="10000"
+                placeholder="Tell the CEO what you want to plan or discuss..."
+                required></textarea>
+            <div class="chat-form-bottom">
+                <span class="tiny-note">Your messages are saved in the local studio database.</span>
+                <button class="button primary" type="submit">✦ Send to CEO</button>
+            </div>
+        </form>
+    </section>
+
+    <aside class="ceo-sidebar">
+        <section class="panel">
+            <h2>CEO capabilities</h2>
+            <ul class="check-list">
+                <li>Creative planning and brainstorming.</li>
+                <li>Drama and cartoon production strategy.</li>
+                <li>Studio agent awareness.</li>
+                <li>Production queue awareness.</li>
+                <li>Pending proposal awareness.</li>
+                <li>Workflow recommendations.</li>
+            </ul>
+        </section>
+
+        <section class="panel">
+            <h2>Owner approval rules</h2>
+            <p class="tiny-note">Gemini provides reasoning and recommendations. It cannot independently execute these actions.</p>
+            <ul class="check-list">
+                <li>Creating or deleting agents.</li>
+                <li>Activating sensitive permissions.</li>
+                <li>Enabling paid services.</li>
+                <li>Publishing videos.</li>
+                <li>Spending studio money.</li>
+            </ul>
+        </section>
+
+        <section class="notice warning">
+            <strong>Current development stage</strong>
+            <p>The CEO has read-only awareness of recorded studio data. It cannot yet operate production tools, inspect video files or publish content.</p>
+        </section>
+    </aside>
+</div>
+
+<script>
+const chat = document.getElementById("chat-messages");
+if (chat) chat.scrollTop = chat.scrollHeight;
+</script>
+{% endblock %}

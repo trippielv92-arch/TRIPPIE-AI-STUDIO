@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Settings · TRIPPIE AI STUDIO{% endblock %}{% block heading %}Studio settings{% endblock %}
+{% block content %}
+<div class="page-intro"><span class="eyebrow">CONFIGURATION</span><h1>Connect capabilities when ready.</h1><p>We are deliberately not selecting or charging for an AI video provider yet.</p></div>
+<div class="settings-grid">
+<section class="panel"><span class="setting-icon">✦</span><h2>AI language model</h2><p>Used by CEO and creative agents for reasoning, planning, scripts and prompts.</p><span class="status paused">Not configured</span></section>
+<section class="panel"><span class="setting-icon">▣</span><h2>Single video generator</h2><p>One provider will initially serve every content category. We will compare tools and costs before connecting one.</p><span class="status paused">Not selected</span></section>
+<section class="panel"><span class="setting-icon">⇧</span><h2>Social publishing</h2><p>TikTok, YouTube, Instagram and Facebook integrations will require official account authorization.</p><span class="status paused">Not connected</span></section>
+<section class="panel"><span class="setting-icon">◉</span><h2>Secrets and credentials</h2><p>API keys must eventually be stored separately from agent prompts and encrypted at rest. Do not paste real keys into this prototype.</p><span class="status warning">Credential vault not built</span></section>
+</div>
+<div class="notice warning"><strong>Local safety</strong><p>This app binds to 127.0.0.1 and is intended for your computer only. Before hosting or exposing it to a network, we must add authentication, CSRF protection, secure secret storage, backups and deployment hardening.</p></div>
+{% endblock %}

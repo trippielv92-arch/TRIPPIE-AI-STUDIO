@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Production · TRIPPIE AI STUDIO{% endblock %}{% block heading %}Video production{% endblock %}
+{% block content %}
+<div class="page-intro"><span class="eyebrow">CONTENT WORKFLOW</span><h1>One queue. One video at a time.</h1><p>Build a month-long experiment across drama shorts, kids' cartoons, realistic humans and mixed entertainment.</p></div>
+<div class="two-col">
+<section class="panel"><h2>Add a video idea</h2><form method="post" action="{{ url_for('main.new_video') }}">
+<label>Video title</label><input name="title" placeholder="e.g. The Goat Who Thinks He's President" required>
+<label>Content category</label><select name="category" required>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+<label>Script or production notes (optional)</label><textarea name="script" rows="5" placeholder="Describe the story, characters, dialogue and ending..."></textarea>
+<button class="button primary" type="submit">＋ Add to sequential queue</button></form></section>
+<section class="panel"><h2>Production controls</h2><div class="metric-row"><span>Videos waiting</span><strong>{{ queued }}</strong></div><div class="metric-row"><span>Currently in production</span><strong>{% if active %}{{ active.title }}{% else %}None{% endif %}</strong></div><div class="notice"><strong>Generator status</strong><p>Single provider planned · Not selected · Not connected. This starter does not generate video files yet.</p></div><div class="notice warning"><strong>QA threshold</strong><p>Manual QA threshold: 85/100. Critical failures reject a video. A passing score records the review only; it does not approve the video. Technical inspection and separate human creative review are still required.</p></div></section>
+</div>
+<section class="panel queue-panel"><div class="panel-head"><div><span class="eyebrow">PRODUCTION QUEUE</span><h2>Video jobs</h2></div><span class="local-pill">Sequential processing</span></div>
+{% if videos %}<div class="table-wrap"><table><thead><tr><th>#</th><th>Video</th><th>Category</th><th>Status</th><th>QA</th><th>Update</th></tr></thead><tbody>
+{% for v in videos %}<tr><td>{{ v.id }}</td><td><strong>{{ v.title }}</strong><small>{{ v.created_at }}</small></td><td>{{ v.category }}</td><td><span class="status {{ v.status }}">{{ v.status|replace('_',' ') }}</span></td><td>{% if v.qa_score is not none %}{{ v.qa_score }}/100{% else %}—{% endif %}</td><td>
+<form class="inline-form" method="post" action="{{ url_for('main.update_video_status', video_id=v.id) }}"><select name="status">{% for s in ['idea','queued','in_production','awaiting_qa','rejected'] %}<option value="{{ s }}" {% if v.status==s %}selected{% endif %}>{{ s|replace('_',' ') }}</option>{% endfor %}</select><button class="button small" type="submit">Save</button></form>
+{% if v.status == 'awaiting_qa' or v.status == 'in_production' %}<details class="qa-details"><summary>Record manual QA review</summary><form method="post" action="{{ url_for('main.qa_video', video_id=v.id) }}"><label>Score (0–100)</label><input type="number" name="qa_score" min="0" max="100" value="85" required><label>Review notes</label><textarea name="qa_notes" rows="2" placeholder="Character participation, dialogue, visuals, sound, continuity..."></textarea><label class="checkbox"><input type="checkbox" name="critical_fail" value="yes"> Critical failure — reject</label><button class="button small primary" type="submit">Save QA decision</button></form></details>{% endif %}
+</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty">No videos in the queue yet. Add an idea to begin.</div>{% endif %}
+</section>
+{% endblock %}

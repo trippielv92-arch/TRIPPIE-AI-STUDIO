@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TRIPPIE AI STUDIO{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('main.dashboard') }}"><span class="brand-mark">T</span><span>TRIPPIE<span class="muted">_AI</span><br><small>STUDIO</small></span></a>
+    <div class="side-label">WORKSPACE</div>
+    <nav>
+      <a href="{{ url_for('main.dashboard') }}">▦ <span>Overview</span></a>
+      <a href="{{ url_for('main.ceo') }}">✦ <span>CEO Agent</span></a>
+      <a href="{{ url_for('main.agents') }}">◈ <span>Agents</span></a>
+      <a href="{{ url_for('main.production') }}">▣ <span>Production</span></a>
+      <a href="{{ url_for('main.settings') }}">⚙ <span>Settings</span></a>
+    </nav>
+    <div class="sidebar-bottom"><span class="pulse"></span> LOCAL WORKSPACE <small>Not hosted · Not publishing</small></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">MEDIA OPERATIONS</span><strong>{% block heading %}Studio overview{% endblock %}</strong></div><div class="top-right"><span class="local-pill">● LOCAL MODE</span><span class="avatar">T</span></div></header>
+    <section class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}<div class="flashes">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+      <footer>TRIPPIE_AI_STUDIO · Local-first foundation · AI providers and social accounts not connected</footer>
+    </section>
+  </main>
+</div>
+</body>
+</html>

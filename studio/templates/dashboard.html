@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}Overview · TRIPPIE AI STUDIO{% endblock %}{% block heading %}Studio overview{% endblock %}
+{% block content %}
+<div class="welcome-row"><div><h1>Your media studio, <span class="gradient">under one roof.</span></h1><p>Plan, produce, inspect and learn from every video. This is the local foundation; no external AI or social accounts are connected yet.</p></div><a class="button primary" href="{{ url_for('main.ceo') }}">✦ Talk to CEO</a></div>
+<div class="stats-grid">
+  <div class="stat-card"><span class="stat-label">TOTAL VIDEOS</span><strong>{{ counts.values()|sum }}</strong><small>Recorded in studio</small></div>
+  <div class="stat-card"><span class="stat-label">IN QUEUE</span><strong>{{ counts.queued }}</strong><small>Waiting for production</small></div>
+  <div class="stat-card"><span class="stat-label">APPROVED</span><strong>{{ counts.approved }}</strong><small>Passed recorded QA</small></div>
+  <div class="stat-card"><span class="stat-label">AGENTS</span><strong>{{ agents|length }}</strong><small>{{ proposal_count }} proposals awaiting approval</small></div>
+</div>
+<div class="two-col">
+  <section class="panel"><div class="panel-head"><div><span class="eyebrow">OPERATIONS</span><h2>Production pipeline</h2></div><a href="{{ url_for('main.production') }}">Open production →</a></div>
+    <div class="pipeline">
+      {% for label,key in [('Ideas','idea'),('Queued','queued'),('In production','in_production'),('Awaiting QA','awaiting_qa'),('Approved','approved'),('Published','published')] %}
+      <div class="pipe-item"><span>{{ label }}</span><strong>{{ counts[key] }}</strong></div>
+      {% endfor %}
+    </div>
+    <div class="notice"><strong>Single-generator rule</strong><p>All categories will use one selected video generator initially. The provider has not been chosen or connected yet.</p></div>
+  </section>
+  <section class="panel"><div class="panel-head"><div><span class="eyebrow">AGENT TEAM</span><h2>Agent status</h2></div><a href="{{ url_for('main.agents') }}">Manage →</a></div>
+    {% for a in agents[:6] %}<div class="agent-line"><span class="agent-icon">✦</span><div class="grow"><strong>{{ a.name }}</strong><small>{{ a.role }}</small></div><span class="status {{ a.status }}">{{ a.status }}</span></div>{% endfor %}
+  </section>
+</div>
+<div class="two-col lower">
+  <section class="panel"><div class="panel-head"><div><span class="eyebrow">LATEST WORK</span><h2>Recent videos</h2></div><a href="{{ url_for('main.production') }}">View all →</a></div>
+  {% if videos %}{% for v in videos %}<div class="video-line"><div class="video-thumb">▶</div><div class="grow"><strong>{{ v.title }}</strong><small>{{ v.category }}</small></div><span class="status {{ v.status }}">{{ v.status|replace('_',' ') }}</span></div>{% endfor %}{% else %}<div class="empty">No videos yet. Add your first idea in Production.</div>{% endif %}
+  </section>
+  <section class="panel"><div class="panel-head"><div><span class="eyebrow">ACTIVITY LOG</span><h2>Studio activity</h2></div></div>
+  {% if activity %}{% for item in activity %}<div class="activity-line"><span class="activity-dot"></span><div><strong>{{ item.event }}</strong><small>{{ item.details }} · {{ item.created_at }}</small></div></div>{% endfor %}{% else %}<div class="empty">Activity will appear here as you use the studio.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}
