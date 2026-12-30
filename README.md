@@ -1,40 +1,66 @@
 # TRIPPIE_AI_STUDIO
 
-A local-first foundation for an AI entertainment production studio.
+A local-first AI entertainment studio foundation for developing original series, scripts and production assets across human drama, animation, comedy, fantasy and educational content.
 
-## Current scope
+## Implemented foundation
 
-- Local web dashboard.
-- SQLite database and activity log.
-- Starter agent registry.
-- CEO instruction screen that prepares agent proposals.
-- Owner approval required before an agent is created.
-- New agents start paused.
-- Agent activation, pausing and deletion (CEO core agent protected).
-- Sequential video queue: one video can be in production at a time.
-- Content categories for the first-month experiment.
-- Manual marketing QA record with an 85/100 suggested threshold and critical-failure rejection.
-- Clear placeholders for the single video generator and social publishing integrations.
+- Local Flask dashboard, SQLite persistence and activity log.
+- CEO proposal workflow with owner approval safeguards.
+- Agent registry and task execution framework.
+- Gemini text-generation integration with verified completion checks and OS keyring credential storage.
+- Resumable series-planning worker that creates a series bible and episode roadmap in batches.
+- Story/episode database, roadmap registration, continuity records and ordered production queue.
+- Master-story canon generator with character profiles, voice guidance, world rules, locations, themes and continuity constraints.
+- Episode script generator with scene breakdowns, direct character dialogue, cliffhangers and continuity hand-off.
+- Script/master-story structural validation and Markdown artifacts.
+- Technical incoming-video verification using FFmpeg/ffprobe.
+- Manual creative review and owner approval remain separate from technical QA.
 
-## Important: what is not connected yet
+## Story-to-script workflow
 
-This is the project foundation, not an operational AI video factory yet.
+The planning worker creates the series bible and episode roadmap. After the full roadmap has been registered, generate a master story:
 
-- No Gemini or other LLM API is connected.
-- No video-generation provider has been selected.
-- No actual video generation occurs yet.
-- QA decisions are manual; the application does not inspect video frames or audio yet.
-- TikTok, YouTube, Instagram and Facebook are not connected.
-- No video is automatically published.
-- No API keys are requested or stored yet.
+```python
+from studio.story_engine import generate_master_story
 
-We will choose and cost the AI tools before adding provider integrations. The design starts with one video generator for all content categories.
+result = generate_master_story(
+    db_path="data/studio.db",
+    story_id=1,
+)
+print(result)
+```
+
+The master story is saved under `artifacts/stories/` and its path is recorded against the story. Review the document for creative quality and continuity before proceeding.
+
+Generate one episode at a time:
+
+```python
+from studio.episode_writer import generate_episode_script
+
+result = generate_episode_script(
+    db_path="data/studio.db",
+    story_id=1,
+    episode_number=1,
+)
+print(result)
+```
+
+Scripts are saved under `artifacts/scripts/`. Each script includes at least four scenes, a minimum of twelve dialogue lines, a cliffhanger and a continuity record for the next episode. The script writer uses the previous episode's saved continuity record when available.
+
+Replace `1` with the actual story ID returned by the planning worker. These functions use the configured Gemini text service and may consume API quota. They do not create video, voice or image assets, and they do not approve scripts. Human creative review is still required.
+
+## Not implemented / not connected
+
+- No video-generation provider is integrated; FFmpeg rendering is an assembly/verification capability, not generative video.
+- No complete scene-to-video production adapter or voice-generation provider is connected.
+- No TikTok, YouTube, Instagram or Facebook publishing integration is connected.
+- No platform analytics integration is connected.
+- No automatic creative approval or child-safety certification exists.
+- The new master-story and episode-script functions are callable backend workflows; they are not yet exposed as dashboard buttons or automated agent tasks.
+
+Provider selection must account for actual API availability, licensing, quality, data handling and cost. No paid service, publishing action or agent activation should happen without owner approval.
 
 ## Run on Windows 11 (PowerShell)
-
-1. Extract the ZIP.
-2. Open PowerShell in the extracted `TRIPPIE_AI_STUDIO` folder.
-3. Run:
 
 ```powershell
 py -m venv .venv
@@ -43,13 +69,9 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-4. Open this address in your browser:
+Open `http://127.0.0.1:5000`.
 
-```text
-http://127.0.0.1:5000
-```
-
-If PowerShell blocks activation, use:
+If PowerShell blocks activation:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -67,32 +89,40 @@ python app.py
 
 Then open `http://127.0.0.1:5000`.
 
+## Run tests
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q studio tests
+```
+
 ## Data and folders
 
-- `data/studio.db` — local SQLite database (created on first run).
+- `data/studio.db` — local SQLite database.
+- `artifacts/stories/` — generated master-story documents.
+- `artifacts/scripts/` — generated episode scripts.
 - `media/incoming/` — generated or imported source videos.
-- `media/approved/` — videos approved by marketing QA.
+- `media/approved/` — videos that have passed the applicable approval process.
 - `media/rejected/` — rejected videos and revisions.
-- `logs/` — future application logs.
+- `logs/` — local application logs.
 
-## Current CEO planner
+## Security and operating boundaries
 
-The CEO agent proposal screen currently uses a small local rule-based prototype so the UI can be tested without an API key. It is not an LLM and should not be mistaken for autonomous AI. Once a language model is selected, we will connect it to the CEO while keeping owner approval gates.
-
-## Security notes
-
-- The server binds to `127.0.0.1` only.
+- The Flask server binds to `127.0.0.1` only.
 - Do not expose this prototype to the internet or a shared network.
-- Do not paste real API keys into chat prompts or agent instructions.
-- Before hosting, we must implement authentication, CSRF protection, encrypted credential storage, backups, audit controls and deployment hardening.
-- Do not change the bind address to `0.0.0.0` as a shortcut.
+- Do not paste real API keys into prompts, source files, logs or chat.
+- Credentials should remain in the OS keyring; never commit local databases, generated media or secrets.
+- New agents remain paused until explicitly approved.
+- Do not publish, connect accounts, spend money or activate agents without owner approval.
+- Technical QA cannot certify creative quality or child safety. A human must review content before approval.
 
-## Next development milestones
+Before hosting, implement authentication, CSRF protection, backup/recovery, audit controls and deployment hardening. Do not change the bind address to `0.0.0.0` as a shortcut.
 
-1. Inspect and test this foundation on your computer.
-2. Design CEO agent creation, permissions and secure credential vault.
-3. Compare one AI video generator and its actual costs/free limits.
-4. Connect one selected provider through a replaceable adapter.
-5. Add real video file handling and automated frame/audio QA.
-6. Add authorized publishing and analytics integrations.
-7. Add month-one experiment reporting and category prioritization.
+## Next milestones
+
+1. Expose story creation, master-story generation and one-episode scripting through guarded dashboard workflows.
+2. Add stronger canon-aware validation for every generated character and location reference.
+3. Add scene production packages and continuity-aware visual/voice specifications.
+4. Evaluate one replaceable video provider against cost, quality, licensing and API access.
+5. Build video assembly and frame/audio QA with human review.
+6. Add authorized publishing and analytics integrations only after explicit approval.
