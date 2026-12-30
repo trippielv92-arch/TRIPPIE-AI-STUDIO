@@ -124,6 +124,23 @@ class EpisodeScriptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_episode_script(episode_script(), "Different Title")
 
+    def test_rejects_character_outside_master_story_canon(self):
+        data = episode_script()
+        with self.assertRaises(ValueError):
+            validate_episode_script(
+                data,
+                allowed_characters={"Mara"},
+                allowed_locations={"The Under-city"},
+            )
+
+    def test_accepts_only_registered_character_and_location(self):
+        result = validate_episode_script(
+            episode_script(),
+            allowed_characters={"Mara"},
+            allowed_locations={"The Under-city"},
+        )
+        self.assertEqual(result["dialogue_line_count"], 12)
+
     def test_renders_dialogue_and_cliffhanger(self):
         episode = {"episode_number": 1, "title": "The Hidden Door"}
         rendered = render_episode_script("The Hidden World", episode, episode_script())
