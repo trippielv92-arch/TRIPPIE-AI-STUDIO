@@ -75,7 +75,7 @@ def _parse_json(raw):
     return value
 
 
-def validate_episode_script(data, expected_title=None):
+def validate_episode_script(data, expected_title=None, allowed_characters=None, allowed_locations=None):
     if not isinstance(data, dict):
         raise ValueError("Episode script must be an object.")
     for field in ("title", "logline", "opening_hook", "cliffhanger"):
@@ -98,6 +98,12 @@ def validate_episode_script(data, expected_title=None):
         dialogue = scene.get("dialogue")
         if not isinstance(characters, list) or not all(isinstance(x, str) for x in characters):
             raise ValueError(f"Scene {expected_number} characters_present must be a list.")
+        if allowed_characters is not None and any(
+            character not in allowed_characters for character in characters
+        ):
+            raise ValueError(f"Scene {expected_number} uses a character outside the master-story canon.")
+        if allowed_locations is not None and scene["location"] not in allowed_locations:
+            raise ValueError(f"Scene {expected_number} uses a location outside the master-story canon.")
         if not isinstance(dialogue, list):
             raise ValueError(f"Scene {expected_number} dialogue must be a list.")
         for line in dialogue:
@@ -156,6 +162,18 @@ def _read_master_story(story):
     return path.read_text(encoding="utf-8")
 
 
+def _canon_names(master_text, section_heading):
+    """Extract third-level canon headings under a named second-level section."""
+    sections = re.split(r"(?m)^## ", master_text)
+    for section in sections:
+        if section.splitlines() and section.splitlines()[0].strip() == section_heading:
+            return {
+                match.group(1).strip()
+                for match in re.finditer(r"(?m)^### (.+?)\s*$", section)
+            }
+    return set()
+
+
 def generate_episode_script(db_path, story_id, episode_number, output_root="artifacts/scripts"):
     """Generate one episode at a time and persist script plus continuity."""
     story = get_story(db_path, story_id)
@@ -170,7 +188,13 @@ def generate_episode_script(db_path, story_id, episode_number, output_root="arti
     episode = episodes[0]
     if episode["status"] not in {"planned", "script_pending", "failed"}:
         raise ValueError("Episode is not in a script-writable state.")
+    if not isinstance(episode_number, int) or isinstance(episode_number, bool) or episode_number < 1:
+        raise ValueError("Episode number must be a positive integer.")
     master = _read_master_story(story)
+    allowed_characters = _canon_names(master, "Character Canon")
+    allowed_locations = _canon_names(master, "Locations")
+    if not allowed_characters or not allowed_locations:
+        raise ValueError("Master story is missing structured character or location canon headings.")
     previous = get_continuity(db_path, story_id, episode_number - 1) if episode_number > 1 else []
     previous_record = previous[0]["continuity"] if previous else {}
     response = generate_text_verified(
@@ -185,7 +209,12 @@ def generate_episode_script(db_path, story_id, episode_number, output_root="arti
     )
     if response.get("finish_reason") != "STOP":
         raise RuntimeError("Episode script generation was not completed.")
-    data = validate_episode_script(_parse_json(response.get("text", "")), episode["title"])
+    data = validate_episode_script(
+        _parse_json(response.get("text", "")),
+        episode["title"],
+        allowed_characters=allowed_characters,
+        allowed_locations=allowed_locations,
+    )
     root = Path(output_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     target = (root / f"story_{story_id:04d}_episode_{episode_number:03d}.md").resolve()
