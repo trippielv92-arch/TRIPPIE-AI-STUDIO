@@ -205,7 +205,11 @@ def generate_episode_script(db_path, story_id, episode_number, output_root="arti
             "summary": episode["summary"],
         }, ensure_ascii=False)
         + "\n\nPREVIOUS CONTINUITY:\n" + json.dumps(previous_record, ensure_ascii=False)
-        + "\n\nWrite this complete episode now."
+        + "\n\nWrite this complete episode now.",
+        system_instruction=(
+            "You are the episode screenwriter for TRIPPIE AI STUDIO. "
+            "Write a complete, production-ready episode and return only the requested JSON."
+        ),
     )
     if response.get("finish_reason") != "STOP":
         raise RuntimeError("Episode script generation was not completed.")
