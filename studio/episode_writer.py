@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .ai_service import generate_text_verified
 from .series_manager import (
-    get_story, get_episode, get_continuity, save_continuity,
+    get_story, get_continuity, list_episodes, save_continuity,
     save_episode_script,
 )
 
@@ -161,9 +161,10 @@ def generate_episode_script(db_path, story_id, episode_number, output_root="arti
     story = get_story(db_path, story_id)
     if not story:
         raise ValueError("Story does not exist.")
-    episodes = [item for item in __import__(
-        "studio.series_manager", fromlist=["list_episodes"]
-    ).list_episodes(db_path, story_id) if item["episode_number"] == episode_number]
+    episodes = [
+        item for item in list_episodes(db_path, story_id)
+        if item["episode_number"] == episode_number
+    ]
     if not episodes:
         raise ValueError("Episode is not registered in this story.")
     episode = episodes[0]
