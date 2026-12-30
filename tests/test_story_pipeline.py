@@ -129,7 +129,7 @@ class EpisodeScriptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_episode_script(
                 data,
-                allowed_characters={"Mara"},
+                allowed_characters={"Nia"},
                 allowed_locations={"The Under-city"},
             )
 
