@@ -181,7 +181,11 @@ def generate_master_story(db_path, story_id, output_root="artifacts/stories"):
         + "\n\nSERIES TITLE:\n" + story["title"]
         + "\n\nSERIES BIBLE:\n" + bible
         + "\n\nEPISODE ROADMAP:\n" + roadmap
-        + "\n\nReturn the complete master story JSON now."
+        + "\n\nReturn the complete master story JSON now.",
+        system_instruction=(
+            "You are the master-story architect for TRIPPIE AI STUDIO. "
+            "Follow the supplied schema, preserve canon, and return only the requested JSON."
+        ),
     )
     if response.get("finish_reason") != "STOP":
         raise RuntimeError("Master story generation was not completed.")
