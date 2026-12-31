@@ -1,14 +1,23 @@
-"""Video Producer worker: provider output -> cinematic assembly -> technical QC.
+"""Video Producer worker: video + character dialogue -> final MP4 -> technical QC.
 
-A provider adapter must be explicitly registered and selected. The default
-installation is deliberately unconfigured and makes no external requests.
+Both video and audio adapters must be explicitly registered and selected.
+The worker never treats a prompt, task ID, or provider response as proof that
+media was generated.
 """
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 
-from .audio_providers import AudioGenerationRequest
+from .audio_assembler import assemble_dialogue_audio, dialogue_start_times
+from .audio_providers import (
+    AudioProviderNotConfigured,
+    AudioGenerationRequest,
+    UnconfiguredAudioProvider,
+    get_audio_provider,
+    validate_audio_result,
+)
 from .cinematic_assembler import assemble_episode
 from .db import connect
 from .production_pipeline import submit_video_for_qc
@@ -43,7 +52,7 @@ def parse_episode_scenes(script_text):
     """Extract structured scene direction and dialogue from reviewed Markdown."""
     if not isinstance(script_text, str) or not script_text.strip():
         raise ValueError("A non-empty reviewed script is required.")
-    matches = list(re.finditer(r"(?m)^## Scene (\d+) — (.+?)\s*$", script_text))
+    matches = list(re.finditer(r"(?m)^## Scene (\\d+) — (.+?)\\s*$", script_text))
     if len(matches) < 4:
         raise ValueError("The reviewed script must contain at least four numbered scenes.")
     scenes = []
@@ -54,11 +63,11 @@ def parse_episode_scenes(script_text):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(script_text)
         block = script_text[match.end():end]
         def field(label):
-            found = re.search(rf"(?m)^\*\*{re.escape(label)}:\*\*\s*(.+?)\s*$", block)
+            found = re.search(rf"(?m)^\\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$", block)
             return found.group(1).strip() if found else ""
         dialogue = []
         for line in block.splitlines():
-            spoken = re.match(r"^\*\*(.+?)\*\* \((.*?)\):\s*(.+)$", line.strip())
+            spoken = re.match(r"^\\*\\*(.+?)\\*\\* \\((.*?)\\):\\s*(.+)$", line.strip())
             if spoken:
                 dialogue.append({
                     "character": spoken.group(1).strip(),
@@ -103,12 +112,12 @@ def parse_character_voice_profiles(master_story_text):
     if not isinstance(master_story_text, str) or not master_story_text.strip():
         raise ValueError("Reviewed master-story canon is required.")
     section = re.search(
-        r"(?ms)^## Character Canon\s*(.*?)(?=^## |\Z)",
+        r"(?ms)^## Character Canon\\s*(.*?)(?=^## |\\Z)",
         master_story_text,
     )
     if not section:
         raise ValueError("Master story is missing its Character Canon section.")
-    headings = list(re.finditer(r"(?m)^### (.+?)\s*$", section.group(1)))
+    headings = list(re.finditer(r"(?m)^### (.+?)\\s*$", section.group(1)))
     profiles = {}
     content = section.group(1)
     for index, heading in enumerate(headings):
@@ -117,7 +126,7 @@ def parse_character_voice_profiles(master_story_text):
         name = heading.group(1).strip()
         def detail(label):
             match = re.search(
-                rf"(?m)^- \*\*{re.escape(label)}:\*\*\s*(.+?)\s*$",
+                rf"(?m)^- \\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$",
                 block,
             )
             return match.group(1).strip() if match else ""
@@ -170,20 +179,22 @@ def build_audio_generation_request(
 
 
 def build_generation_prompt(base_prompt, script_text, episode):
-    """Combine the approved script and correction instructions for a provider."""
+    """Ask the video adapter for visuals; dialogue is synthesized separately."""
     if not isinstance(script_text, str) or not script_text.strip():
         raise ValueError("A non-empty approved episode script is required.")
     if not isinstance(base_prompt, str) or not base_prompt.strip():
         raise ValueError("A generation prompt is required.")
     return (
-        f"{base_prompt.strip()}\n\n"
-        "PRODUCTION RULES:\n"
-        "- Follow the approved script in scene order.\n"
-        "- Preserve established character appearance, clothing, voices and locations.\n"
-        "- Use direct in-scene character dialogue; do not add an external narrator.\n"
-        "- Preserve the written cliffhanger and continuity.\n"
-        "- Do not invent a different ending or omit scenes.\n\n"
-        f"APPROVED EPISODE SCRIPT:\n{script_text.strip()}\n"
+        f"{base_prompt.strip()}\\n\\n"
+        "PRODUCTION RULES:\\n"
+        "- Follow the approved script in scene order.\\n"
+        "- Preserve established character appearance, clothing and locations.\\n"
+        "- Render expressive, believable character performances and mouth movements.\\n"
+        "- Do not generate spoken dialogue, lyrics or an external narrator; the studio "
+        "will synthesize the approved character lines separately and mix them into the episode.\\n"
+        "- Preserve the written cliffhanger and continuity.\\n"
+        "- Do not invent a different ending or omit scenes.\\n\\n"
+        f"APPROVED EPISODE SCRIPT:\\n{script_text.strip()}\\n"
     )
 
 
@@ -203,8 +214,29 @@ def _record_generation_error(db_path, episode_id, message):
         db.commit()
 
 
-def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provider=None):
-    """Generate and submit one queued episode to technical verification/QC."""
+def _select_audio_provider(audio_provider=None, provider_name=None):
+    """Resolve audio adapter before invoking video generation."""
+    if audio_provider is not None:
+        selected = audio_provider
+    else:
+        selected = get_audio_provider(
+            provider_name or os.environ.get("TRIPPIE_AUDIO_PROVIDER", "")
+        )
+    if isinstance(selected, UnconfiguredAudioProvider):
+        raise AudioProviderNotConfigured(
+            "No dialogue audio provider is configured. Select TRIPPIE_AUDIO_PROVIDER "
+            "before generating video so the episode cannot be left without dialogue."
+        )
+    if not callable(getattr(selected, "generate_audio", None)):
+        raise TypeError("Selected audio provider must implement generate_audio(request).")
+    return selected
+
+
+def run_once(
+    db_path="data/studio.db", agent_id=None, provider_name=None, provider=None,
+    audio_provider=None, audio_provider_name=None,
+):
+    """Generate video and canon-bound dialogue, mix the final MP4, then submit to QC."""
     try:
         selected_provider = provider or get_video_provider(provider_name)
     except ProviderNotConfigured as exc:
@@ -214,6 +246,13 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
             "status": "blocked",
             "message": "No video-generation provider is configured. Register and select a provider adapter first.",
         }
+
+    try:
+        selected_audio_provider = _select_audio_provider(
+            audio_provider, audio_provider_name
+        )
+    except AudioProviderNotConfigured as exc:
+        return {"status": "blocked", "message": str(exc)}
 
     with connect(db_path) as db:
         if agent_id is None:
@@ -275,6 +314,7 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
                 "master_story_canon": master_canon,
                 "character_profiles": character_profiles,
                 "scene_count": len(scenes),
+                "spoken_dialogue_generated_separately": True,
             },
         )
         result = selected_provider.generate(request)
@@ -288,6 +328,7 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
             raise ValueError("Scene-clip provider must return exactly one file per script scene.")
         if output_mode is None and len(verified_files) > 1 and len(verified_files) != len(scenes):
             raise ValueError("Multiple provider clips must match the reviewed script scene count.")
+
         scene_manifest_items = []
         for index, path in enumerate(verified_files, start=1):
             label = (
@@ -316,20 +357,56 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
         temporary.replace(manifest_path)
 
         assembled = assemble_episode(manifest, media_root)
+        scene_timeline = assembled["scene_timeline"]
+        if len(verified_files) == 1 and len(scenes) > 1:
+            # A single full-episode file needs provider-supplied scene timing;
+            # assuming equal scene lengths would desynchronize dialogue.
+            scene_timeline = result.metadata.get("scene_timeline")
+            if not isinstance(scene_timeline, list) or len(scene_timeline) != len(scenes):
+                raise ValueError(
+                    "A complete-episode video must include one accurate scene_timeline "
+                    "entry per reviewed script scene to synchronize dialogue."
+                )
+        audio_output_dir = output_dir / "audio"
+        audio_output_dir.mkdir(parents=True, exist_ok=True)
+        audio_request = build_audio_generation_request(
+            episode_id, scenes, master_canon, audio_output_dir
+        )
+        audio_result = selected_audio_provider.generate_audio(audio_request)
+        validate_audio_result(
+            audio_result, audio_output_dir, len(audio_request.dialogue_lines)
+        )
+        # Validate timing before invoking FFmpeg, so bad offsets cannot produce
+        # an apparently successful but incorrectly synchronized episode.
+        dialogue_start_times(scene_timeline, audio_result.dialogue_timing)
+        mixed = assemble_dialogue_audio(
+            assembled["media_path"],
+            audio_result,
+            scene_timeline,
+            media_root,
+            (
+                Path("incoming") / "assembled"
+                / f"episode_{episode_id}_generation_{row['generation_count']}_with_dialogue.mp4"
+            ).as_posix(),
+            original_audio_volume=0.18,
+        )
         pipeline = submit_video_for_qc(
             db_path,
             episode_id,
-            assembled["media_path"],
+            mixed["media_path"],
             media_root,
         )
         return {
             "status": "submitted_for_qc",
             "episode_id": episode_id,
-            "provider": result.provider,
-            "scene_count": len(verified_files),
+            "video_provider": result.provider,
+            "audio_provider": audio_result.provider,
+            "dialogue_line_count": len(audio_request.dialogue_lines),
+            "scene_count": len(scenes),
             "scene_manifest": str(manifest_path),
-            "media_path": assembled["media_path"],
+            "media_path": mixed["media_path"],
             "assembly": assembled,
+            "audio_mix": mixed,
             "pipeline": pipeline,
         }
     except Exception as exc:
@@ -340,13 +417,17 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
 def main():
     parser = argparse.ArgumentParser(description="Generate one queued TRIPPIE AI STUDIO episode.")
     parser.add_argument("--database", default="data/studio.db")
-    parser.add_argument("--provider", default=None, help="Registered provider identifier.")
+    parser.add_argument("--provider", default=None, help="Registered video provider identifier.")
+    parser.add_argument("--audio-provider", default=None, help="Registered audio provider identifier.")
     parser.add_argument("--agent-id", type=int, default=None)
     args = parser.parse_args()
     try:
-        print(run_once(args.database, args.agent_id, args.provider))
+        print(run_once(
+            args.database, args.agent_id, args.provider,
+            audio_provider_name=args.audio_provider,
+        ))
     except Exception as exc:
-        parser.exit(1, f"Generation worker failed: {type(exc).__name__}: {exc}\n")
+        parser.exit(1, f"Generation worker failed: {type(exc).__name__}: {exc}\\n")
 
 
 if __name__ == "__main__":
