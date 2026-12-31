@@ -90,8 +90,11 @@ class MarketingWorkerTests(unittest.TestCase):
             episode = register_episode(
                 db_path, story["id"], 1, "Episode One", 1, 10, "A secret appears."
             )
+            script_path = root / "artifacts" / "scripts" / "marketing_episode.md"
+            script_path.parent.mkdir(parents=True, exist_ok=True)
+            script_path.write_text("# Episode One\\nA secret appears.", encoding="utf-8")
             save_episode_script(
-                db_path, episode["id"], str(root / "artifacts" / "scripts" / "marketing_episode.md"),
+                db_path, episode["id"], str(script_path),
                 summary="A secret appears.",
             )
             set_episode_status(db_path, episode["id"], "script_ready", human_reviewed=True)
@@ -117,8 +120,11 @@ class MarketingWorkerTests(unittest.TestCase):
             episode = register_episode(
                 db_path, story["id"], 1, "Episode One", 1, 10, "A secret appears."
             )
+            script_path = root / "artifacts" / "scripts" / "marketing_episode.md"
+            script_path.parent.mkdir(parents=True, exist_ok=True)
+            script_path.write_text("# Episode One\\nA secret appears.", encoding="utf-8")
             save_episode_script(
-                db_path, episode["id"], "artifacts/scripts/marketing_episode.md",
+                db_path, episode["id"], str(script_path),
                 summary="A secret appears.",
             )
             set_episode_status(db_path, episode["id"], "script_ready", human_reviewed=True)
