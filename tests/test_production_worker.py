@@ -143,7 +143,7 @@ class ProductionWorkerTests(unittest.TestCase):
                 1,
                 ({"scene_number": 1, "location": "Road",
                   "dialogue": [{"character": "Unknown", "line": "Hello"}]},),
-                "## Character Canon\\n\\n### Mara\\n- **Appearance:** Coat\\n- **Voice profile:** Warm",
+                "## Character Canon\n\n### Mara\n- **Appearance:** Coat\n- **Voice profile:** Warm",
                 Path("audio"),
             )
 
