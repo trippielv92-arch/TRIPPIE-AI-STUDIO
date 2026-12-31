@@ -275,8 +275,16 @@ def run_once(db_path, agent_id):
             ).fetchone()
     if not job:
         if episode:
-            queue_approved_episode(db_path, episode["episode_id"])
-            return {"status": "queued", "episode_id": episode["episode_id"]}
+            existing = list_distribution_jobs(db_path, episode["episode_id"])
+            if not existing:
+                queue_approved_episode(db_path, episode["episode_id"])
+                return {"status": "queued", "episode_id": episode["episode_id"]}
+            return {
+                "status": "blocked",
+                "episode_id": episode["episode_id"],
+                "message": "All remaining platform jobs are blocked or failed; configure access/consent and retry explicitly.",
+                "jobs": existing,
+            }
         return {"status": "idle", "message": "No QC-approved episodes await distribution."}
 
     job = dict(job)
