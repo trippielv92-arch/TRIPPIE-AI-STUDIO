@@ -6,6 +6,7 @@ profile, and optionally return a background music bed.
 """
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
+import math
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -34,6 +35,7 @@ class AudioGenerationResult:
     provider: str
     dialogue_files: tuple[Path, ...]
     background_music: Path | None = None
+    dialogue_timing: tuple[dict, ...] = ()
     metadata: dict = field(default_factory=dict)
 
 
@@ -150,6 +152,39 @@ def validate_audio_result(
         raise AudioProviderError(
             "Audio provider must return exactly one ordered file per dialogue line."
         )
+    if not isinstance(result.provider, str) or not result.provider.strip():
+        raise AudioProviderError("Audio provider name is missing.")
+    if len(result.dialogue_timing) != expected_dialogue_lines:
+        raise AudioProviderError(
+            "Audio provider must return one timing record per dialogue file."
+        )
+    normalized_timing = []
+    for index, timing in enumerate(result.dialogue_timing, start=1):
+        if not isinstance(timing, dict):
+            raise AudioProviderError(f"Dialogue timing {index} must be an object.")
+        scene_number = timing.get("scene_number")
+        offset = timing.get("offset_seconds")
+        gain = timing.get("gain", 1.0)
+        if (
+            not isinstance(scene_number, int) or isinstance(scene_number, bool)
+            or scene_number < 1
+        ):
+            raise AudioProviderError(f"Dialogue timing {index} has an invalid scene number.")
+        if (
+            isinstance(offset, bool) or not isinstance(offset, (int, float))
+            or not math.isfinite(offset) or offset < 0
+        ):
+            raise AudioProviderError(f"Dialogue timing {index} has an invalid offset.")
+        if (
+            isinstance(gain, bool) or not isinstance(gain, (int, float))
+            or not math.isfinite(gain) or not 0 <= gain <= 2
+        ):
+            raise AudioProviderError(f"Dialogue timing {index} has an invalid gain.")
+        normalized_timing.append({
+            "scene_number": scene_number,
+            "offset_seconds": float(offset),
+            "gain": float(gain),
+        })
     root = Path(output_root).resolve()
     dialogue = tuple(
         _verified_audio_path(path, root) for path in result.dialogue_files
@@ -162,5 +197,6 @@ def validate_audio_result(
         "provider": result.provider,
         "dialogue_files": dialogue,
         "background_music": music,
+        "dialogue_timing": tuple(normalized_timing),
         "metadata": result.metadata,
     }

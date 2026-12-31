@@ -44,15 +44,24 @@ reviewed script's scene count before creating the assembly manifest.
 Speech and music integrations use `studio/audio_providers.py`. An adapter
 implements `AudioProvider.generate_audio(AudioGenerationRequest)` and returns
 one audio file for every dialogue line, in the exact script order, plus an
-optional background music file. The request carries:
+optional background music file and one scene-relative timing record per line. The request carries:
 - the character name and exact spoken line;
 - scene number, location and delivery direction;
 - stable appearance/personality/voice-profile guidance extracted from the
   reviewed master-story Character Canon;
 - the requested language and optional music direction.
 
+Each timing record identifies the scene number, offset within that scene and
+optional gain. The cinematic assembler returns a per-scene start/duration
+timeline. `studio/audio_assembler.py` converts scene-relative offsets into
+episode-relative timestamps and mixes dialogue, original scene sound and
+optional background music into a final MP4. It validates every input path,
+timing, output stream and final FFprobe result. The audio mixer is ready for
+the later audio-provider integration; the current Video Producer worker does
+not yet invoke audio synthesis automatically.
+
 The result validator rejects missing, extra, empty, unsupported or out-of-root
-audio files. Audio adapters are discovered through the
+audio files and invalid timing records. Audio adapters are discovered through the
 `trippie_ai_studio.audio_providers` Python entry-point group. The default
 audio provider is unconfigured. No speech or music synthesis occurs until an
 adapter is installed and explicitly selected in a later integration milestone.
@@ -95,8 +104,9 @@ scene before joining. These are starter color treatments, not a substitute for
 per-show art direction, character-specific lighting or a professional colorist.
 
 The assembler normalizes scene dimensions, frame rate, pixel format and audio,
-joins clips in manifest order, optionally mixes a background music bed, and
-validates the final MP4 with FFprobe. It stores the final result under
+joins clips in manifest order, optionally mixes a background music bed, returns
+a per-scene timing map for dialogue synchronization, and validates the final MP4
+with FFprobe. It stores the final result under
 `media/incoming/assembled/` and returns a media-relative path suitable for
 `submit_video_for_qc`.
 

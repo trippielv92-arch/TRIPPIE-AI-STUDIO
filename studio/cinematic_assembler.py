@@ -188,6 +188,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
     with tempfile.TemporaryDirectory(prefix="trippie-assembly-") as temp_name:
         temp = Path(temp_name)
         normalized = []
+        scene_durations = []
         for index, source in enumerate(sources, start=1):
             duration_result = _run([
                 ffprobe, "-v", "error", "-show_entries", "format=duration",
@@ -221,6 +222,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
             if not target.is_file() or target.stat().st_size <= 0:
                 raise CinematicAssemblyError(f"FFmpeg did not create normalized scene {index}.")
             normalized.append(target)
+            scene_durations.append(duration)
 
         concat_file = temp / "scenes.txt"
         concat_file.write_text(
@@ -260,6 +262,16 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
         raise CinematicAssemblyError("Final episode failed FFprobe validation.") from exc
     if duration <= 0 or not any(item.get("codec_type") == "video" for item in streams):
         raise CinematicAssemblyError("Final episode has no valid video stream.")
+    scene_timeline = []
+    cursor = 0.0
+    for index, scene_duration in enumerate(scene_durations, start=1):
+        scene_timeline.append({
+            "scene_number": index,
+            "start_seconds": round(cursor, 3),
+            "duration_seconds": round(scene_duration, 3),
+        })
+        cursor += scene_duration
+
     return {
         "status": "assembled",
         "title": spec["title"],
@@ -271,6 +283,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
         "fps": spec["fps"],
         "theme": spec["theme"],
         "scene_count": len(sources),
+        "scene_timeline": scene_timeline,
         "music_mixed": bool(music_path),
         "verification": "ffprobe",
     }
