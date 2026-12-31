@@ -11,6 +11,7 @@ from studio.series_manager import (
     create_story,
     register_episode,
     save_episode_script,
+    set_episode_status,
 )
 from studio.autonomous_production import run_once
 
@@ -166,6 +167,29 @@ class AutonomousProductionTests(unittest.TestCase):
         self.assertEqual(second["status"], "queued")
         self.assertEqual(second["episode_id"], self.episodes[1])
         self.assertEqual(generated, [1, 2])
+
+    def test_owner_human_review_is_recorded_separately_and_clears_auto_approval(self):
+        generated = []
+        video_patch, audio_patch = self._providers()
+        with video_patch, audio_patch, patch(
+            "studio.autonomous_production.generate_episode_script",
+            side_effect=self._fake_script_writer(generated),
+        ):
+            result = run_once(
+                self.db_path,
+                video_provider_name="test-video",
+                audio_provider_name="test-audio",
+                environ=self._enabled_environment(),
+            )
+        self.assertEqual(result["status"], "queued")
+        reviewed = set_episode_status(
+            self.db_path,
+            self.episodes[0],
+            "script_ready",
+            human_reviewed=True,
+        )
+        self.assertEqual(reviewed["human_reviewed"], 1)
+        self.assertEqual(reviewed["autonomous_approved"], 0)
 
     def test_existing_unreviewed_script_is_never_auto_approved(self):
         manual_script = self.root / "artifacts" / "scripts" / "manual.md"
