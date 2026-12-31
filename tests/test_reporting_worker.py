@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from studio import create_app
 from studio.db import connect, init_db
+from studio.series_manager import create_story, register_episode
 from studio.reporting_worker import (
     create_owner_report,
     list_notifications,
@@ -42,6 +43,39 @@ class ReportingWorkerTests(unittest.TestCase):
         detail = client.get(f"/reports/{result['report_id']}")
         self.assertEqual(detail.status_code, 200)
         self.assertIn(b"Owner Report", detail.data)
+
+    def test_owner_report_shows_partial_platform_publication_links(self):
+        story = create_story(self.db_path, "Partial Publish", "Drama", 1)
+        episode = register_episode(
+            self.db_path, story["id"], 1, "Episode One", 1, 10, "Summary."
+        )
+        with connect(self.db_path) as db:
+            db.execute(
+                "INSERT INTO episode_pipeline(episode_id, state) VALUES (?, 'distribution_pending')",
+                (episode["id"],),
+            )
+            db.execute(
+                """
+                INSERT INTO distribution_jobs(
+                    episode_id, platform, status, remote_id, result_json
+                ) VALUES (?, 'youtube', 'published', 'yt-42', ?)
+                """,
+                (episode["id"], '{"post_id":"yt-42","url":"https://youtube.example/watch/yt-42"}'),
+            )
+            db.execute(
+                """
+                INSERT INTO distribution_jobs(
+                    episode_id, platform, status, error
+                ) VALUES (?, 'tiktok', 'blocked', 'Per-post consent required.')
+                """,
+                (episode["id"],),
+            )
+            db.commit()
+        result = create_owner_report(self.db_path)
+        content = Path(result["report_path"]).read_text(encoding="utf-8")
+        self.assertIn("https://youtube.example/watch/yt-42", content)
+        self.assertIn("Per-post consent required.", content)
+        self.assertIn("**blocked**", content)
 
     def test_report_agent_must_be_active(self):
         with connect(self.db_path) as db:
