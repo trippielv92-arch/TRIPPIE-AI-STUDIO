@@ -24,6 +24,16 @@ PRESETS = {
 DEFAULT_FPS = 30
 MAX_SCENES = 100
 
+# Fixed, reviewed filter chains; manifest input cannot inject FFmpeg expressions.
+THEMES = {
+    "cinematic_drama": "eq=contrast=1.08:saturation=0.92:brightness=-0.02,vignette=PI/5",
+    "bright_animation": "eq=contrast=1.05:saturation=1.28:brightness=0.025",
+    "fantasy": "eq=contrast=1.10:saturation=1.12:brightness=0.01,colorbalance=rs=0.025:bs=0.05",
+    "documentary": "eq=contrast=1.03:saturation=0.96:brightness=0",
+    "clean_education": "eq=contrast=1.04:saturation=1.06:brightness=0.01",
+    "comedy": "eq=contrast=1.06:saturation=1.18:brightness=0.02",
+}
+
 
 def _safe_media_file(media_root: Path, relative: str, *, extensions: set[str]) -> Path:
     if not isinstance(relative, str) or not relative.strip():
@@ -64,6 +74,11 @@ def validate_manifest(manifest: dict) -> dict:
     fps = manifest.get("fps", DEFAULT_FPS)
     if isinstance(fps, bool) or not isinstance(fps, int) or not 12 <= fps <= 60:
         raise CinematicAssemblyError("fps must be an integer between 12 and 60.")
+    theme = manifest.get("theme", "cinematic_drama")
+    if theme not in THEMES:
+        raise CinematicAssemblyError(
+            f"Unknown cinematic theme. Choose one of: {', '.join(THEMES)}."
+        )
     scenes = manifest.get("scenes")
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
         raise CinematicAssemblyError(f"Manifest must contain 1–{MAX_SCENES} scenes.")
@@ -92,6 +107,7 @@ def validate_manifest(manifest: dict) -> dict:
         "title": title.strip(),
         "aspect_ratio": aspect,
         "fps": fps,
+        "theme": theme,
         "scenes": normalized,
         "output_name": output_name,
         "music": music,
@@ -188,7 +204,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
                 ffmpeg, "-y", "-i", str(source),
                 "-vf",
                 f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={spec['fps']}",
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={spec['fps']},{THEMES[spec['theme']]}",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                 "-pix_fmt", "yuv420p",
             ]
@@ -253,6 +269,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
         "width": width,
         "height": height,
         "fps": spec["fps"],
+        "theme": spec["theme"],
         "scene_count": len(sources),
         "music_mixed": bool(music_path),
         "verification": "ffprobe",
