@@ -27,8 +27,8 @@ On each supervisor cycle, the scheduler can:
 3. Generate a complete episode script using the registered episode summary,
    master-story canon and previous continuity record.
 4. Require the script writer's structural validation to succeed.
-5. Mark only that newly generated, validated script as reviewed under this
-   explicit autonomous setting.
+5. Record a separate autonomous approval for that newly generated, validated
+   script. The database does not claim a human reviewed it.
 6. Queue the episode for the existing video + dialogue production worker.
 7. Wait for technical verification and creative QC before proceeding to the
    next episode.
@@ -42,7 +42,8 @@ another while an episode is generating or waiting for QC.
 - It does not invent or create new series without an owner-provided creative brief.
 - It does not approve the master story; the owner must review that first.
 - It does not auto-approve an existing script, including a manually edited one.
-  Existing scripts without the review flag remain waiting for review.
+  Existing scripts without a human-review or autonomous-approval flag remain
+  waiting for review.
 - It does not bypass the three-revision QC limit or owner escalation.
 - It does not activate agents, install providers, authorize paid plans, connect
   social accounts, publish content or change platform consent.
