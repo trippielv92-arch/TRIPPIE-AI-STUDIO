@@ -48,9 +48,9 @@ class ReportingWorkerTests(unittest.TestCase):
         reports = list_owner_reports(self.db_path)
         self.assertEqual(len(reports), 1)
         notifications = list_notifications(self.db_path, unread_only=True)
-        self.assertEqual(len(notifications), 1)
-        self.assertEqual(notifications[0]["channel"], "inbox")
-        self.assertEqual(notifications[0]["status"], "pending")
+        inbox = [item for item in notifications if item["channel"] == "inbox"]
+        self.assertEqual(len(inbox), 1)
+        self.assertEqual(inbox[0]["status"], "pending")
 
     def test_inbox_notification_is_delivered_without_external_service(self):
         create_owner_report(self.db_path)
@@ -76,8 +76,10 @@ class ReportingWorkerTests(unittest.TestCase):
             self.db_path, "email", "Report ready", "Read the report.",
             recipient="owner@example.test",
         )
-        # Consume the inbox notification first.
-        process_notification_once(self.db_path)
+        # Remove unrelated desktop/inbox notifications so this test targets email.
+        with connect(self.db_path) as db:
+            db.execute("DELETE FROM notifications WHERE channel<>'email'")
+            db.commit()
         with patch("studio.reporting_worker._send_email",
                    side_effect=RuntimeError("SMTP is not configured.")):
             result = process_notification_once(self.db_path)
