@@ -5,8 +5,10 @@ installation is deliberately unconfigured and makes no external requests.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
+from .audio_providers import AudioGenerationRequest
 from .cinematic_assembler import assemble_episode
 from .db import connect
 from .production_pipeline import submit_video_for_qc
@@ -35,6 +37,136 @@ def _read_approved_script(project_root, script_path):
     if not resolved.is_file() or resolved.stat().st_size <= 0:
         raise ValueError("Episode script is missing or empty.")
     return resolved.read_text(encoding="utf-8")
+
+
+def parse_episode_scenes(script_text):
+    """Extract structured scene direction and dialogue from reviewed Markdown."""
+    if not isinstance(script_text, str) or not script_text.strip():
+        raise ValueError("A non-empty reviewed script is required.")
+    matches = list(re.finditer(r"(?m)^## Scene (\d+) — (.+?)\s*$", script_text))
+    if len(matches) < 4:
+        raise ValueError("The reviewed script must contain at least four numbered scenes.")
+    scenes = []
+    for index, match in enumerate(matches):
+        number = int(match.group(1))
+        if number != index + 1:
+            raise ValueError("Scene numbers must be consecutive and start at 1.")
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(script_text)
+        block = script_text[match.end():end]
+        def field(label):
+            found = re.search(rf"(?m)^\*\*{re.escape(label)}:\*\*\s*(.+?)\s*$", block)
+            return found.group(1).strip() if found else ""
+        dialogue = []
+        for line in block.splitlines():
+            spoken = re.match(r"^\*\*(.+?)\*\* \((.*?)\):\s*(.+)$", line.strip())
+            if spoken:
+                dialogue.append({
+                    "character": spoken.group(1).strip(),
+                    "delivery": spoken.group(2).strip(),
+                    "line": spoken.group(3).strip(),
+                })
+        scene = {
+            "scene_number": number,
+            "location": match.group(2).strip(),
+            "time_of_day": field("Time"),
+            "visual_description": field("Visual"),
+            "action": field("Action"),
+            "dialogue": dialogue,
+            "sound": field("Sound"),
+            "transition": field("Transition"),
+        }
+        for required in ("location", "time_of_day", "visual_description", "action"):
+            if not scene[required]:
+                raise ValueError(f"Scene {number} is missing {required}.")
+        if not dialogue:
+            raise ValueError(f"Scene {number} has no direct character dialogue.")
+        scenes.append(scene)
+    return tuple(scenes)
+
+
+def _read_approved_master(project_root, master_path):
+    supplied = Path(master_path)
+    candidate = supplied if supplied.is_absolute() else project_root / supplied
+    allowed_root = (project_root / "artifacts" / "stories").resolve()
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(allowed_root)
+    except (OSError, ValueError) as exc:
+        raise ValueError("Reviewed master story must exist inside artifacts/stories.") from exc
+    if not resolved.is_file() or resolved.stat().st_size <= 0:
+        raise ValueError("Reviewed master story is missing or empty.")
+    return resolved.read_text(encoding="utf-8")
+
+
+def parse_character_voice_profiles(master_story_text):
+    """Read stable appearance/personality/voice guidance from the reviewed canon."""
+    if not isinstance(master_story_text, str) or not master_story_text.strip():
+        raise ValueError("Reviewed master-story canon is required.")
+    section = re.search(
+        r"(?ms)^## Character Canon\s*(.*?)(?=^## |\Z)",
+        master_story_text,
+    )
+    if not section:
+        raise ValueError("Master story is missing its Character Canon section.")
+    headings = list(re.finditer(r"(?m)^### (.+?)\s*$", section.group(1)))
+    profiles = {}
+    content = section.group(1)
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(content)
+        block = content[heading.end():end]
+        name = heading.group(1).strip()
+        def detail(label):
+            match = re.search(
+                rf"(?m)^- \*\*{re.escape(label)}:\*\*\s*(.+?)\s*$",
+                block,
+            )
+            return match.group(1).strip() if match else ""
+        profile = {
+            "appearance": detail("Appearance"),
+            "personality": detail("Personality"),
+            "voice_profile": detail("Voice profile"),
+            "story_role": detail("Role"),
+        }
+        if not profile["appearance"] or not profile["voice_profile"]:
+            raise ValueError(f"Character canon is missing appearance or voice profile for {name}.")
+        profiles[name] = profile
+    if not profiles:
+        raise ValueError("Character Canon contains no character profiles.")
+    return profiles
+
+
+def build_audio_generation_request(
+    episode_id, scenes, master_story_text, output_dir,
+    language="en", music_prompt=None,
+):
+    """Create ordered dialogue-to-speech input with canon-bound voice profiles."""
+    profiles = parse_character_voice_profiles(master_story_text)
+    dialogue = []
+    for scene in scenes:
+        for line in scene.get("dialogue", []):
+            character = line.get("character")
+            if character not in profiles:
+                raise ValueError(
+                    f"Dialogue speaker '{character}' is missing from Character Canon."
+                )
+            dialogue.append({
+                "scene_number": scene["scene_number"],
+                "location": scene["location"],
+                "character": character,
+                "delivery": line.get("delivery", "Natural"),
+                "text": line["line"],
+            })
+    if not dialogue:
+        raise ValueError("The episode contains no character dialogue to synthesize.")
+    return AudioGenerationRequest(
+        episode_id=episode_id,
+        dialogue_lines=tuple(dialogue),
+        voice_profiles=profiles,
+        output_dir=Path(output_dir),
+        language=language,
+        music_prompt=music_prompt,
+        metadata={"scene_count": len(scenes), "dialogue_line_count": len(dialogue)},
+    )
 
 
 def build_generation_prompt(base_prompt, script_text, episode):
@@ -101,7 +233,8 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
             """
             SELECT p.episode_id, p.generation_prompt, p.generation_count,
                    e.script_path, e.episode_number, e.title AS episode_title,
-                   e.story_id, s.title AS story_title, s.category
+                   e.story_id, s.title AS story_title, s.category,
+                   s.master_story_path
             FROM episode_pipeline p
             JOIN episodes e ON e.id=p.episode_id
             JOIN stories s ON s.id=e.story_id
@@ -118,6 +251,9 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
     media_root = project_root / "media"
     try:
         script_text = _read_approved_script(project_root, row["script_path"])
+        scenes = parse_episode_scenes(script_text)
+        master_canon = _read_approved_master(project_root, row["master_story_path"])
+        character_profiles = parse_character_voice_profiles(master_canon)
         prompt = build_generation_prompt(row["generation_prompt"], script_text, dict(row))
         output_dir = (
             media_root / "incoming" / "provider_jobs"
@@ -128,6 +264,7 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
             episode_id=episode_id,
             prompt=prompt,
             output_dir=output_dir,
+            scenes=scenes,
             aspect_ratio="9:16",
             metadata={
                 "story_id": row["story_id"],
@@ -135,22 +272,38 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
                 "episode_number": row["episode_number"],
                 "episode_title": row["episode_title"],
                 "category": row["category"],
+                "master_story_canon": master_canon,
+                "character_profiles": character_profiles,
+                "scene_count": len(scenes),
             },
         )
         result = selected_provider.generate(request)
         verified_files = validate_generation_result(result, output_dir)
-        scenes = [
-            {
+        output_mode = result.metadata.get("output_mode")
+        if output_mode not in {None, "episode", "scene_clips"}:
+            raise ValueError("Provider output_mode must be 'episode' or 'scene_clips'.")
+        if output_mode == "episode" and len(verified_files) != 1:
+            raise ValueError("A complete-episode provider must return exactly one file.")
+        if output_mode == "scene_clips" and len(verified_files) != len(scenes):
+            raise ValueError("Scene-clip provider must return exactly one file per script scene.")
+        if output_mode is None and len(verified_files) > 1 and len(verified_files) != len(scenes):
+            raise ValueError("Multiple provider clips must match the reviewed script scene count.")
+        scene_manifest_items = []
+        for index, path in enumerate(verified_files, start=1):
+            label = (
+                "Complete episode" if len(verified_files) == 1
+                else f"Scene {scenes[index - 1]['scene_number']} — {scenes[index - 1]['location']}"
+            )
+            scene_manifest_items.append({
                 "video": path.relative_to(media_root.resolve()).as_posix(),
-                "label": f"Scene {index}",
-            }
-            for index, path in enumerate(verified_files, start=1)
-        ]
+                "label": label,
+            })
         manifest = {
             "version": 1,
             "title": row["episode_title"],
             "aspect_ratio": request.aspect_ratio,
-            "scenes": scenes,
+            "theme": "cinematic_drama",
+            "scenes": scene_manifest_items,
             "output_name": f"episode_{episode_id}_generation_{row['generation_count']}.mp4",
         }
         manifest_dir = project_root / "artifacts" / "scene_manifests"

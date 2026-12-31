@@ -21,6 +21,42 @@ manifest and assembles the scenes. The final MP4 is submitted to the existing
 technical verification and QC pipeline. A provider failure is recorded against
 the episode without falsely moving it to QC.
 
+## Structured scene and voice hand-off
+
+Before a provider is called, the Video Producer parses the human-reviewed
+episode Markdown into ordered scene records containing location, time of day,
+visual description, action, dialogue lines, sound cues and transitions. The
+provider request also receives the reviewed master-story canon and structured
+character profiles (appearance, personality, role and voice guidance). If the
+script structure or character canon is incomplete, generation stops before an
+external provider is called.
+
+A video adapter may return either:
+- one complete episode file (`output_mode: "episode"`); or
+- one clip for every scripted scene in exact scene order
+  (`output_mode: "scene_clips"`).
+
+For multiple returned clips, the worker verifies the count matches the
+reviewed script's scene count before creating the assembly manifest.
+
+## Audio provider contract
+
+Speech and music integrations use `studio/audio_providers.py`. An adapter
+implements `AudioProvider.generate_audio(AudioGenerationRequest)` and returns
+one audio file for every dialogue line, in the exact script order, plus an
+optional background music file. The request carries:
+- the character name and exact spoken line;
+- scene number, location and delivery direction;
+- stable appearance/personality/voice-profile guidance extracted from the
+  reviewed master-story Character Canon;
+- the requested language and optional music direction.
+
+The result validator rejects missing, extra, empty, unsupported or out-of-root
+audio files. Audio adapters are discovered through the
+`trippie_ai_studio.audio_providers` Python entry-point group. The default
+audio provider is unconfigured. No speech or music synthesis occurs until an
+adapter is installed and explicitly selected in a later integration milestone.
+
 ## Cinematic scene manifest v1
 
 A manifest describes the ordered source clips. Paths are relative to the

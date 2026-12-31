@@ -97,7 +97,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 
 ## Still to connect or build
 
-- Provider-neutral video generation contract, output validation, reviewed-episode production queue and FFmpeg cinematic scene assembly are implemented. A real AI provider adapter is still not connected; no AI footage or voice generation is claimed.
+- Provider-neutral video and audio generation contracts, structured scene/dialogue hand-off, character voice-profile extraction, reviewed-episode production queue, six cinematic visual themes and FFmpeg scene assembly are implemented. Real AI video/audio provider adapters are still not connected; no AI footage or voice generation is claimed.
 - Social developer apps, OAuth authorization, platform scopes and account credentials have not been connected. Credentials are entered locally through the OS keyring CLI.
 - Instagram and Facebook URL-pull publishing require publicly reachable HTTPS media hosting; this local-only project does not expose local files to the internet.
 - TikTok Direct Post requires per-post platform consent and app approval. This is a platform authorization requirement, not a creative re-review.
