@@ -4,7 +4,9 @@ from pathlib import Path
 
 from studio.production_worker import (
     _read_approved_script,
+    build_audio_generation_request,
     build_generation_prompt,
+    parse_character_voice_profiles,
     parse_episode_scenes,
     run_once,
 )
@@ -75,6 +77,75 @@ class ProductionWorkerTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             parse_episode_scenes(script)
+
+    def test_character_voice_profiles_are_extracted_from_master_canon(self):
+        master = """# Story — Master Story
+
+## Character Canon
+
+### Mara
+- **Role:** Protagonist
+- **Appearance:** Short dark hair and a blue coat.
+- **Personality:** Curious and determined.
+- **Motivation:** Find her missing brother.
+- **Voice profile:** Warm mid-range voice, measured pace, Kenyan English.
+
+### Tom
+- **Role:** Friend
+- **Appearance:** Tall with a green jacket.
+- **Personality:** Loyal and energetic.
+- **Motivation:** Protect Mara.
+- **Voice profile:** Light tenor, quick rhythm, clear articulation.
+
+## World Rules
+
+- The town is isolated.
+"""
+        profiles = parse_character_voice_profiles(master)
+        self.assertIn("Mara", profiles)
+        self.assertIn("Warm mid-range voice", profiles["Mara"]["voice_profile"])
+        self.assertIn("blue coat", profiles["Mara"]["appearance"])
+
+    def test_audio_request_preserves_dialogue_order_and_character_voices(self):
+        master = """## Character Canon
+
+### Mara
+- **Role:** Protagonist
+- **Appearance:** Short dark hair.
+- **Personality:** Brave.
+- **Voice profile:** Warm mid-range voice.
+
+### Tom
+- **Role:** Friend
+- **Appearance:** Green jacket.
+- **Personality:** Loyal.
+- **Voice profile:** Light tenor.
+"""
+        scenes = (
+            {
+                "scene_number": 1,
+                "location": "Kitchen",
+                "dialogue": [
+                    {"character": "Mara", "line": "Are you ready?", "delivery": "Calm"},
+                    {"character": "Tom", "line": "Let's go.", "delivery": "Urgent"},
+                ],
+            },
+        )
+        request = build_audio_generation_request(7, scenes, master, Path("audio/episode_7"))
+        self.assertEqual(len(request.dialogue_lines), 2)
+        self.assertEqual(request.dialogue_lines[0]["character"], "Mara")
+        self.assertEqual(request.dialogue_lines[1]["text"], "Let's go.")
+        self.assertEqual(request.voice_profiles["Tom"]["voice_profile"], "Light tenor")
+
+    def test_audio_request_rejects_speakers_missing_from_canon(self):
+        with self.assertRaises(ValueError):
+            build_audio_generation_request(
+                1,
+                ({"scene_number": 1, "location": "Road",
+                  "dialogue": [{"character": "Unknown", "line": "Hello"}]},),
+                "## Character Canon\\n\\n### Mara\\n- **Appearance:** Coat\\n- **Voice profile:** Warm",
+                Path("audio"),
+            )
 
     def test_empty_script_or_prompt_is_rejected(self):
         with self.assertRaises(ValueError):
