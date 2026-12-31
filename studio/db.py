@@ -128,6 +128,9 @@ def init_db(db_path):
     from .production_pipeline import init_pipeline_schema
     init_pipeline_schema(db_path)
 
+    from .social_publishing_worker import init_distribution_schema
+    init_distribution_schema(db_path)
+
 
 def log_event(db_path, event, details=""):
     with connect(db_path) as db:
