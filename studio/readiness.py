@@ -138,7 +138,7 @@ def build_readiness_report(db_path="data/studio.db", environ=None):
     checks.append(_check(
         "End-to-end dialogue execution",
         True,
-        "Production worker synthesizes canon-bound dialogue, validates scene timing, mixes it into the assembled MP4, and submits the mixed file for technical QC.",
+        "Production worker synthesizes canon-bound dialogue, validates scene timing and mixes it into the assembled MP4 before cinematic finishing.",
     ))
 
     checks.append(_check(
