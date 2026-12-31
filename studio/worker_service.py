@@ -21,6 +21,74 @@ from .reporting_worker import init_reporting_schema, process_notification_once
 LOG = logging.getLogger("trippie.worker")
 
 
+class WorkerAlreadyRunning(RuntimeError):
+    """Raised when another supervisor already owns the database lock."""
+
+
+class WorkerProcessLock:
+    """Portable non-blocking OS file lock released automatically on exit."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.handle = None
+        self._backend = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = self.path.open("a+b")
+        self.handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            if self.handle.read(1) == b"":
+                self.handle.write(b"0")
+                self.handle.flush()
+            self.handle.seek(0)
+            try:
+                msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                self.handle.close()
+                self.handle = None
+                raise WorkerAlreadyRunning(
+                    f"Another TRIPPIE supervisor holds {self.path}."
+                ) from exc
+            self._backend = msvcrt
+        else:
+            import fcntl
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                self.handle.close()
+                self.handle = None
+                raise WorkerAlreadyRunning(
+                    f"Another TRIPPIE supervisor holds {self.path}."
+                ) from exc
+            self._backend = fcntl
+        self.handle.seek(0)
+        self.handle.truncate()
+        self.handle.write(f"{os.getpid()}\\n".encode("ascii"))
+        self.handle.flush()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.handle is None:
+            return False
+        try:
+            self.handle.seek(0)
+            if os.name == "nt":
+                self._backend.locking(self.handle.fileno(), self._backend.LK_UNLCK, 1)
+            else:
+                self._backend.flock(self.handle.fileno(), self._backend.LOCK_UN)
+        finally:
+            self.handle.close()
+            self.handle = None
+        return False
+
+
+def worker_lock_path(db_path):
+    database = Path(db_path).expanduser().resolve()
+    return database.with_name(database.name + ".worker.lock")
+
+
 def init_supervisor_schema(db_path):
     init_reporting_schema(db_path)
     with connect(db_path) as db:
@@ -264,17 +332,33 @@ def serve(db_path, poll_seconds=20):
     def request_stop(_signum, _frame):
         stop["requested"] = True
 
-    signal.signal(signal.SIGINT, request_stop)
-    signal.signal(signal.SIGTERM, request_stop)
-    init_supervisor_schema(db_path)
-    LOG.info("TRIPPIE AI STUDIO background supervisor started for %s", db_path)
-    while not stop["requested"]:
-        run_cycle(db_path)
-        for _ in range(poll_seconds):
-            if stop["requested"]:
-                break
-            time.sleep(1)
-    LOG.info("TRIPPIE AI STUDIO background supervisor stopped.")
+    with WorkerProcessLock(worker_lock_path(db_path)):
+        signal.signal(signal.SIGINT, request_stop)
+        signal.signal(signal.SIGTERM, request_stop)
+        init_supervisor_schema(db_path)
+        LOG.info("TRIPPIE AI STUDIO background supervisor started for %s", db_path)
+        while not stop["requested"]:
+            try:
+                run_cycle(db_path)
+            except Exception as exc:
+                LOG.exception("Supervisor cycle failed; the service will retry after its poll interval")
+                try:
+                    _checkpoint(
+                        db_path, "supervisor_cycle", "error",
+                        f"{type(exc).__name__}: {exc}",
+                    )
+                    log_event(
+                        db_path,
+                        "Supervisor cycle failed",
+                        f"{type(exc).__name__}: {exc}",
+                    )
+                except Exception:
+                    LOG.exception("Could not persist supervisor cycle failure")
+            for _ in range(poll_seconds):
+                if stop["requested"]:
+                    break
+                time.sleep(1)
+        LOG.info("TRIPPIE AI STUDIO background supervisor stopped.")
 
 
 def main():
@@ -290,10 +374,14 @@ def main():
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     db_path = str(Path(args.database).resolve())
-    if args.once:
-        print(run_cycle(db_path))
-    else:
-        serve(db_path, args.poll_seconds)
+    try:
+        if args.once:
+            with WorkerProcessLock(worker_lock_path(db_path)):
+                print(run_cycle(db_path))
+        else:
+            serve(db_path, args.poll_seconds)
+    except WorkerAlreadyRunning as exc:
+        parser.exit(2, f"Supervisor not started: {exc}\\n")
 
 
 if __name__ == "__main__":
