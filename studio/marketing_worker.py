@@ -7,6 +7,7 @@ from pathlib import Path
 from .ai_service import generate_text
 from .db import connect, log_event
 from .production_pipeline import get_episode_pipeline, save_marketing_package
+from .thumbnail_renderer import render_episode_thumbnails
 
 MARKETING_SYSTEM = """
 You are the Marketing Agent for TRIPPIE AI STUDIO, an original entertainment
@@ -166,6 +167,16 @@ cliffhangers or ending twists in public captions.
         temperature=0.45,
     )
     package = _parse_package(raw)
+    project_root = Path(db_path).expanduser().resolve().parent.parent
+    thumbnails = render_episode_thumbnails(
+        media_root=project_root / "media",
+        media_path=pipeline["media_path"],
+        package=package,
+        output_dir=project_root / "artifacts" / "marketing" / f"episode_{episode_id}",
+        project_root=project_root,
+    )
+    package["thumbnail_assets"] = thumbnails["assets"]
+    package["thumbnail_render_status"] = thumbnails["status"]
     package["source_episode_id"] = episode_id
     package["qc_approved"] = True
     package["generated_by"] = "marketing_agent"
