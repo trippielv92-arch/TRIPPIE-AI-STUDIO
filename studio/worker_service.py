@@ -141,32 +141,39 @@ def run_cycle(db_path, analytics_interval=86400, report_interval=86400):
     audio_provider_name = os.environ.get("TRIPPIE_AUDIO_PROVIDER", "").strip()
     if producer_agent and producer_agent["status"] == "active" and provider_name:
         from .video_providers import UnconfiguredVideoProvider, get_video_provider
-        selected_provider = get_video_provider(provider_name)
-        if not isinstance(selected_provider, UnconfiguredVideoProvider):
-            if not audio_provider_name:
-                results["generation"] = {
-                    "status": "blocked",
-                    "message": (
-                        "TRIPPIE_AUDIO_PROVIDER is not selected. Video generation "
-                        "is held so an episode cannot be produced without dialogue."
-                    ),
-                }
-            else:
-                with connect(db_path) as db:
-                    row = db.execute(
-                        "SELECT 1 FROM episode_pipeline WHERE state='generating' LIMIT 1"
-                    ).fetchone()
-                if row:
-                    from .production_worker import run_once as run_generation
-                    results["generation"] = _run_guarded(
-                        db_path, "video_generation",
-                        lambda: run_generation(
-                            db_path,
-                            producer_agent["id"],
-                            provider_name,
-                            audio_provider_name=audio_provider_name,
+        try:
+            selected_provider = get_video_provider(provider_name)
+        except Exception as exc:
+            results["generation"] = {
+                "status": "blocked",
+                "message": f"Video provider '{provider_name}' could not be loaded: {exc}",
+            }
+        else:
+            if not isinstance(selected_provider, UnconfiguredVideoProvider):
+                if not audio_provider_name:
+                    results["generation"] = {
+                        "status": "blocked",
+                        "message": (
+                            "TRIPPIE_AUDIO_PROVIDER is not selected. Video generation "
+                            "is held so an episode cannot be produced without dialogue."
                         ),
-                    )
+                    }
+                else:
+                    with connect(db_path) as db:
+                        row = db.execute(
+                            "SELECT 1 FROM episode_pipeline WHERE state='generating' LIMIT 1"
+                        ).fetchone()
+                    if row:
+                        from .production_worker import run_once as run_generation
+                        results["generation"] = _run_guarded(
+                            db_path, "video_generation",
+                            lambda: run_generation(
+                                db_path,
+                                producer_agent["id"],
+                                provider_name,
+                                audio_provider_name=audio_provider_name,
+                            ),
+                        )
 
     # Independent QC gate. The active QA/Marketing & QA agent is required.
     qa_agent = _agent(db_path, "quality")
