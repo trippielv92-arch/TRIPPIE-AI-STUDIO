@@ -198,6 +198,22 @@ def build_generation_prompt(base_prompt, script_text, episode):
     )
 
 
+def _validate_scene_timeline(timeline, expected_scene_count):
+    """Require one ordered timing record for every reviewed script scene."""
+    if not isinstance(timeline, list) or len(timeline) != expected_scene_count:
+        raise ValueError("Provider scene_timeline must contain one entry per reviewed scene.")
+    numbers = [item.get("scene_number") if isinstance(item, dict) else None for item in timeline]
+    if numbers != list(range(1, expected_scene_count + 1)):
+        raise ValueError("Provider scene_timeline scene numbers must be consecutive and ordered.")
+    # Reuse the dialogue timing validator with a harmless in-scene marker to
+    # validate each record's start and duration before using provider metadata.
+    dialogue_start_times(
+        timeline,
+        [{"scene_number": number, "offset_seconds": 0.0} for number in numbers],
+    )
+    return timeline
+
+
 def _record_generation_error(db_path, episode_id, message):
     with connect(db_path) as db:
         db.execute(
@@ -361,12 +377,10 @@ def run_once(
         if len(verified_files) == 1 and len(scenes) > 1:
             # A single full-episode file needs provider-supplied scene timing;
             # assuming equal scene lengths would desynchronize dialogue.
-            scene_timeline = result.metadata.get("scene_timeline")
-            if not isinstance(scene_timeline, list) or len(scene_timeline) != len(scenes):
-                raise ValueError(
-                    "A complete-episode video must include one accurate scene_timeline "
-                    "entry per reviewed script scene to synchronize dialogue."
-                )
+            provider_metadata = result.metadata if isinstance(result.metadata, dict) else {}
+            scene_timeline = _validate_scene_timeline(
+                provider_metadata.get("scene_timeline"), len(scenes)
+            )
         audio_output_dir = output_dir / "audio"
         audio_output_dir.mkdir(parents=True, exist_ok=True)
         audio_request = build_audio_generation_request(
