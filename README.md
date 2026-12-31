@@ -90,7 +90,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 
 - No video-generation provider is integrated; FFmpeg rendering is an assembly/verification capability, not generative video.
 - No complete scene-to-video production adapter or voice-generation provider is connected.
-- The autonomous episode pipeline is an orchestration foundation; no generator or multimodal QC adapter is connected yet.
+- The autonomous episode pipeline is an orchestration foundation; no video/audio generator is connected yet.\n- A Gemini multimodal QC worker now inspects sampled frames and audio against the approved episode script, records evidence and sends rejection corrections back to production.
 - No TikTok, YouTube, Instagram or Facebook publishing integration is connected.
 - No platform analytics integration is connected.
 - No automatic creative approval or child-safety certification exists. Automated QC cannot certify child safety.
