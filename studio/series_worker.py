@@ -967,7 +967,7 @@ DEFAULT_HANDLERS = {
 
 
 
-def run_once(db_path, agent_id=THINKER_ID, handlers=None):
+def run_once(db_path, agent_id=THINKER_ID, handlers=None, task_id=None):
     """Claim and execute at most one series-planning task."""
     use_resumable_default = handlers is None
     handlers = handlers if handlers is not None else DEFAULT_HANDLERS
@@ -1002,6 +1002,7 @@ def run_once(db_path, agent_id=THINKER_ID, handlers=None):
         agent_id,
         lease_seconds=3600,
         allowed_task_types=list(handlers.keys()),
+        task_id=task_id,
     )
 
     if task is None:
