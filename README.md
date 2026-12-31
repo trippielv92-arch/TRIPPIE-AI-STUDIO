@@ -49,6 +49,22 @@ Scripts are saved under `artifacts/scripts/`. Each script includes at least four
 
 Replace `1` with the actual story ID returned by the planning worker. These functions use the configured Gemini text service and may consume API quota. They do not create video, voice or image assets, and they do not approve scripts. Human creative review is still required.
 
+
+## Creative production dashboard
+
+Open **Creative Studio** from the local navigation to use the story-development workflow:
+
+1. Create a series with its category, premise, audience, format and planned episode count. The active Thinker Agent creates the series bible and complete episode roadmap as a resumable task.
+2. Open a series to inspect its bible and roadmap.
+3. Generate the master story from the saved bible and registered roadmap.
+4. Read and edit the master-story Markdown, save changes, then explicitly mark it as human-reviewed. Regeneration or later edits reset the review gate.
+5. Generate one episode script at a time. Script generation is locked until the master story is human-reviewed. The writer uses the canon and previous episode continuity.
+6. Edit and save each episode script, then explicitly mark it as human-reviewed. Editing resets that episode's review flag.
+
+Planning, master-story generation and episode-script generation call the configured Gemini text service and may consume API quota. They are owner-triggered actions. A failed task is recorded and does not count as a completed series plan.
+
+Human-reviewed scripts are still not video-QA-passed or production-approved. This milestone does not activate the Video Producer, enqueue production, select a video provider, generate media, connect social accounts, publish or spend money. The existing video-production integrations remain future work.
+
 ## Not implemented / not connected
 
 - No video-generation provider is integrated; FFmpeg rendering is an assembly/verification capability, not generative video.
@@ -56,7 +72,7 @@ Replace `1` with the actual story ID returned by the planning worker. These func
 - No TikTok, YouTube, Instagram or Facebook publishing integration is connected.
 - No platform analytics integration is connected.
 - No automatic creative approval or child-safety certification exists.
-- The new master-story and episode-script functions are callable backend workflows; they are not yet exposed as dashboard buttons or automated agent tasks.
+- Video generation, voice generation, publishing and platform analytics remain unconnected.
 
 Provider selection must account for actual API availability, licensing, quality, data handling and cost. No paid service, publishing action or agent activation should happen without owner approval.
 
