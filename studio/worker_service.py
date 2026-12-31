@@ -65,7 +65,7 @@ class WorkerProcessLock:
             self._backend = fcntl
         self.handle.seek(0)
         self.handle.truncate()
-        self.handle.write(f"{os.getpid()}\\n".encode("ascii"))
+        self.handle.write(f"{os.getpid()}\n".encode("ascii"))
         self.handle.flush()
         return self
 
@@ -381,7 +381,7 @@ def main():
         else:
             serve(db_path, args.poll_seconds)
     except WorkerAlreadyRunning as exc:
-        parser.exit(2, f"Supervisor not started: {exc}\\n")
+        parser.exit(2, f"Supervisor not started: {exc}\n")
 
 
 if __name__ == "__main__":
