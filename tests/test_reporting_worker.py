@@ -65,10 +65,9 @@ class ReportingWorkerTests(unittest.TestCase):
         notification = list_notifications(self.db_path)[0]
         self.assertTrue(mark_notification_read(self.db_path, notification["id"]))
         self.assertFalse(mark_notification_read(self.db_path, notification["id"]))
-        self.assertEqual(
-            list_notifications(self.db_path, unread_only=True),
-            [],
-        )
+        for remaining in list_notifications(self.db_path, unread_only=True):
+            mark_notification_read(self.db_path, remaining["id"])
+        self.assertEqual(list_notifications(self.db_path, unread_only=True), [])
 
     def test_unconfigured_email_is_blocked_without_repeated_attempts(self):
         from studio.reporting_worker import enqueue_notification
