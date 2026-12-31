@@ -9,6 +9,8 @@ from .db import connect
 from .series_manager import (
     create_story,
     set_story_documents,
+    list_episodes,
+    register_episode_plan,
 )
 from .task_manager import (
     add_artifact,
@@ -351,6 +353,48 @@ def _build_plan_document(plan, story_code):
     ])
 
 
+def _ensure_episode_records(db_path, story_id, episodes):
+    """Persist the complete roadmap as ordered episode records, safely on retry."""
+    existing = list_episodes(db_path, story_id)
+    expected = [
+        {
+            "episode_number": item["number"],
+            "title": item["title"].strip(),
+            "summary": item["summary"].strip(),
+        }
+        for item in episodes
+    ]
+    if existing:
+        actual = [
+            {
+                "episode_number": item["episode_number"],
+                "title": item["title"],
+                "summary": item["summary"],
+            }
+            for item in existing
+        ]
+        if actual != expected:
+            raise RuntimeError("Saved episode records do not match the completed roadmap.")
+        return existing
+
+    # Each roadmap entry is one logical source line for the existing ordered
+    # episode registry. The master story is a later, separate canon document.
+    registration = [
+        {
+            **item,
+            "source_start_line": index,
+            "source_end_line": index,
+        }
+        for index, item in enumerate(expected, start=1)
+    ]
+    return register_episode_plan(
+        db_path,
+        story_id,
+        registration,
+        source_line_count=len(registration),
+    )
+
+
 def _save_series_plan(db_path, task, agent_id, plan):
     """Persist a validated plan and its evidence-backed artifacts."""
     project_root = Path(db_path).resolve().parent.parent
@@ -371,6 +415,8 @@ def _save_series_plan(db_path, task, agent_id, plan):
             "generation": plan["generation"],
         },
     )
+
+    _ensure_episode_records(db_path, story["id"], plan["episodes"])
 
     story_dir = project_root / "artifacts" / "stories" / story["story_code"]
 
@@ -912,6 +958,8 @@ Return valid JSON only:
             "finish_reason": "STOP",
         },
     }
+
+    _ensure_episode_records(db_path, story["id"], episodes)
 
     # Enrich story metadata from the bible checkpoint where available.
     # The original bible remains unchanged.
