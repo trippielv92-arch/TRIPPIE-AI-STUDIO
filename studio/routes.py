@@ -425,7 +425,7 @@ def create_creative_story():
             max_retries=1,
             created_by="owner_dashboard",
         )
-        result = run_series_worker(current_app.config["DATABASE"], agent_id=2)
+        result = run_series_worker(current_app.config["DATABASE"], agent_id=2, task_id=task_id)
         if result.get("status") != "completed":
             detail = result.get("error") or result.get("message") or "Planning task did not complete."
             flash(f"Series planning did not complete: {detail}", "error")
