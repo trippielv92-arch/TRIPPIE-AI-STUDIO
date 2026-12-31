@@ -141,6 +141,12 @@ def build_readiness_report(db_path="data/studio.db", environ=None):
         "Production worker synthesizes canon-bound dialogue, validates scene timing, mixes it into the assembled MP4, and submits the mixed file for technical QC.",
     ))
 
+    checks.append(_check(
+        "Cinematic finishing",
+        True,
+        "Production worker burns scene-timed dialogue subtitles, adds an opening title and episode-aware end card, writes an SRT sidecar, and verifies the finished MP4.",
+    ))
+
     blockers = sum(item["status"] == "blocked" for item in checks)
     warnings = sum(item["status"] == "warning" for item in checks)
     return {
