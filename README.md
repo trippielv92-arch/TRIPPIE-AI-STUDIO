@@ -13,7 +13,7 @@ A local-first AI entertainment studio foundation for developing original series,
 - Master-story canon generator with character profiles, voice guidance, world rules, locations, themes and continuity constraints.
 - Episode script generator with scene breakdowns, direct character dialogue, cliffhangers and continuity hand-off.
 - Script/master-story structural validation and Markdown artifacts.
-- Technical incoming-video verification using FFmpeg/ffprobe.
+- Technical incoming-video verification using FFmpeg/ffprobe, plus final cinematic finishing with timed dialogue subtitles, opening titles, episode-aware end cards and SRT sidecars.
 - Manual creative review and owner approval remain separate from technical QA.
 
 ## Story-to-script workflow
