@@ -23,7 +23,12 @@ NOTIFICATION_KEYS = {
 
 
 def _secret(name):
-    return keyring.get_password(SERVICE, f"notification:{name}")
+    try:
+        return keyring.get_password(SERVICE, f"notification:{name}")
+    except Exception:
+        # Headless Linux environments may have no unlocked Secret Service.
+        # The in-app inbox remains usable without an OS notification backend.
+        return None
 
 
 def notification_channels():
