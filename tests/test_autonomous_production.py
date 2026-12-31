@@ -6,7 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from studio.db import connect, init_db
-from studio.production_pipeline import get_episode_pipeline
+from studio.production_pipeline import (
+    get_episode_pipeline,
+    record_qc_result,
+    submit_video_for_qc,
+)
 from studio.series_manager import (
     create_story,
     register_episode,
@@ -150,12 +154,34 @@ class AutonomousProductionTests(unittest.TestCase):
             self.assertEqual(busy["status"], "busy")
             self.assertEqual(generated, [1])
 
-            with connect(self.db_path) as db:
-                db.execute(
-                    "UPDATE episode_pipeline SET state='marketing_pending' WHERE episode_id=?",
-                    (self.episodes[0],),
+            with patch(
+                "studio.production_pipeline.verify_incoming_video",
+                return_value={
+                    "duration": 30.0,
+                    "width": 1080,
+                    "height": 1920,
+                    "video_codec": "h264",
+                },
+            ):
+                submit_video_for_qc(
+                    self.db_path,
+                    self.episodes[0],
+                    "incoming/episode_001.mp4",
+                    str(self.root / "media"),
                 )
-                db.commit()
+            record_qc_result(
+                self.db_path,
+                self.episodes[0],
+                {
+                    "decision": "pass",
+                    "summary": "The episode passed the required QC checks.",
+                    "checks": [
+                        {"criterion": "Media integrity", "status": "pass", "evidence": "Verified MP4."},
+                        {"criterion": "Story continuity", "status": "pass", "evidence": "Canon respected."},
+                    ],
+                    "issues": [],
+                },
+            )
 
             second = run_once(
                 self.db_path,
