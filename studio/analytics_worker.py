@@ -59,6 +59,7 @@ def init_analytics_schema(db_path):
                 comments REAL,
                 shares REAL,
                 saves REAL,
+                complete_views REAL,
                 watch_minutes REAL,
                 avg_watch_seconds REAL,
                 followers_gained REAL,
