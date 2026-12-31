@@ -626,3 +626,62 @@ def review_creative_episode(story_id, episode_id):
     except (OSError, ValueError) as exc:
         flash(f"Episode review was not recorded: {exc}", "error")
     return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+# Owner reports and notification inbox.
+from .reporting_worker import (
+    list_owner_reports,
+    list_notifications,
+    mark_notification_read,
+)
+
+
+@bp.route("/reports")
+def owner_reports():
+    reports = list_owner_reports(current_app.config["DATABASE"])
+    notifications = list_notifications(
+        current_app.config["DATABASE"], unread_only=True, limit=30
+    )
+    return render_template(
+        "reports.html",
+        reports=reports,
+        notifications=notifications,
+    )
+
+
+@bp.route("/reports/<int:report_id>")
+def owner_report_detail(report_id):
+    with db() as conn:
+        report = conn.execute(
+            "SELECT * FROM owner_reports WHERE id=?",
+            (report_id,),
+        ).fetchone()
+    if not report:
+        flash("Report not found.", "error")
+        return redirect(url_for("main.owner_reports"))
+    root = Path(current_app.config["DATABASE"]).resolve().parent.parent
+    path = Path(report["report_path"]).resolve()
+    try:
+        path.relative_to((root / "artifacts" / "reports").resolve())
+    except ValueError:
+        flash("Report path is outside the approved reports directory.", "error")
+        return redirect(url_for("main.owner_reports"))
+    if not path.is_file():
+        flash("Report file is missing from the workspace.", "error")
+        return redirect(url_for("main.owner_reports"))
+    return render_template(
+        "report_detail.html",
+        report=report,
+        report_content=path.read_text(encoding="utf-8"),
+    )
+
+
+@bp.route("/notifications/<int:notification_id>/read", methods=["POST"])
+def read_owner_notification(notification_id):
+    if mark_notification_read(
+        current_app.config["DATABASE"], notification_id
+    ):
+        flash("Notification marked as read.", "success")
+    else:
+        flash("Notification was already read or no longer exists.", "info")
+    return redirect(url_for("main.owner_reports"))
