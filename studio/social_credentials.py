@@ -47,9 +47,9 @@ def delete_secret(platform, name):
 def connection_status():
     result = {}
     required = {
-        "youtube": ("access_token", "refresh_token"),
+        "youtube": ("access_token",),
         "tiktok": ("access_token", "open_id"),
-        "instagram": ("access_token", "user_id", "public_media_base_url"),
+        "instagram": ("access_token", "user_id"),
         "facebook": ("access_token", "page_id"),
     }
     for platform, names in required.items():
