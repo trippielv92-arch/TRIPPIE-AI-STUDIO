@@ -122,6 +122,20 @@ class ProductionPipelineTests(unittest.TestCase):
             ],
         }
 
+    def test_generation_requires_human_review_or_explicit_autonomous_approval(self):
+        with connect(self.db_path) as db:
+            db.execute(
+                "UPDATE episodes SET human_reviewed=0, autonomous_approved=0 WHERE id=?",
+                (self.episodes[0],),
+            )
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "human-reviewed or explicitly approved"):
+            start_episode_generation(
+                self.db_path,
+                self.episodes[0],
+                "Generate episode one.",
+            )
+
     def test_only_one_episode_can_generate_until_previous_passes_qc(self):
         self._start_first()
         with self.assertRaisesRegex(ValueError, "still generating or awaiting QC"):
