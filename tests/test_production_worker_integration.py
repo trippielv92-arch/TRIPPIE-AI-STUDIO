@@ -205,6 +205,13 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
             "studio.production_worker.assemble_dialogue_audio",
             side_effect=mixer,
         ) as mix, patch(
+            "studio.production_worker.finish_episode_video",
+            return_value={
+                "status": "finished",
+                "media_path": "incoming/assembled/episode_final_finished.mp4",
+                "caption_path": "artifacts/captions/episode_1.srt",
+            },
+        ) as finish, patch(
             "studio.production_pipeline.verify_incoming_video",
             return_value={
                 "duration": 20.0,
@@ -219,7 +226,7 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
                 provider=video,
                 audio_provider=audio,
             )
-        return result, assemble, mix
+        return result, assemble, mix, finish
 
     def test_video_and_canon_bound_dialogue_are_mixed_before_qc_submission(self):
         video = FakeVideoProvider()
@@ -233,13 +240,15 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
                 "dialogue_line_count": len(audio.request.dialogue_lines),
             }
 
-        result, assemble, mixer = self._run_with_mocks(video, audio, mix)
+        result, assemble, mixer, finish = self._run_with_mocks(video, audio, mix)
 
         self.assertEqual(result["status"], "submitted_for_qc")
         self.assertEqual(result["video_provider"], "test-video")
         self.assertEqual(result["audio_provider"], "test-audio")
         self.assertEqual(result["dialogue_line_count"], 4)
-        self.assertEqual(result["media_path"], mixed_path)
+        self.assertEqual(result["media_path"], "incoming/assembled/episode_final_finished.mp4")
+        self.assertEqual(result["audio_mix"]["media_path"], mixed_path)
+        self.assertEqual(result["finishing"]["status"], "finished")
         self.assertEqual(len(video.request.scenes), 4)
         self.assertIn("Mara", video.request.metadata["character_profiles"])
         self.assertIn("direct in-scene character dialogue", video.request.prompt)
@@ -247,6 +256,7 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
         self.assertEqual(audio.request.voice_profiles["Tom"]["voice_profile"], "Light tenor, quick rhythm, clear articulation.")
         assemble.assert_called_once()
         mixer.assert_called_once()
+        finish.assert_called_once()
 
         with connect(self.db_path) as db:
             pipeline = db.execute(
@@ -254,7 +264,7 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
                 (self.episode_id,),
             ).fetchone()
         self.assertEqual(pipeline["state"], "qc_pending")
-        self.assertEqual(pipeline["media_path"], mixed_path)
+        self.assertEqual(pipeline["media_path"], "incoming/assembled/episode_final_finished.mp4")
 
     def test_invalid_dialogue_timing_never_reaches_audio_mixer_or_qc(self):
         video = FakeVideoProvider()
