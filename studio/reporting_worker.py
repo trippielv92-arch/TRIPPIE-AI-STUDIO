@@ -120,8 +120,21 @@ def _collect_report_data(db_path):
                     """
                 ).fetchall()
             ]
+            distribution_details = [
+                dict(row) for row in db.execute(
+                    """
+                    SELECT j.episode_id, e.episode_code, j.platform, j.status,
+                           j.remote_id, j.result_json, j.error
+                    FROM distribution_jobs j
+                    JOIN episodes e ON e.id=j.episode_id
+                    ORDER BY j.episode_id DESC, j.platform
+                    LIMIT 100
+                    """
+                ).fetchall()
+            ]
         except Exception:
             jobs = []
+            distribution_details = []
         try:
             metrics_count = db.execute(
                 "SELECT COUNT(*) FROM platform_metrics"
@@ -146,11 +159,17 @@ def _collect_report_data(db_path):
                 episode[target] = json.loads(episode.pop(source) or "{}")
             except (ValueError, TypeError):
                 episode[target] = {}
+    for item in distribution_details:
+        try:
+            item["result"] = json.loads(item.pop("result_json") or "{}")
+        except (ValueError, TypeError):
+            item["result"] = {}
     return {
         "agents": agents,
         "activity": activity,
         "episodes": episodes,
         "distribution_jobs": jobs,
+        "distribution_details": distribution_details,
         "metric_snapshot_count": metrics_count,
         "latest_analytics_report": latest_analytics,
     }
@@ -208,6 +227,22 @@ def _markdown_report(report_type, data):
             lines.append(f"- {item['platform']}: {item['status']} — {item['count']}")
     else:
         lines.append("No distribution jobs recorded.")
+    lines.extend(["", "## Platform publication details", ""])
+    if data["distribution_details"]:
+        for item in data["distribution_details"]:
+            result = item.get("result") or {}
+            url = result.get("url")
+            post_id = result.get("post_id") or item.get("remote_id")
+            error = item.get("error")
+            detail = url or (f"post ID {post_id}" if post_id else "")
+            if error:
+                detail = f"{detail} — {error}" if detail else error
+            lines.append(
+                f"- {item['episode_code']} · {item['platform']}: "
+                f"**{item['status']}**{(' — ' + detail) if detail else ''}"
+            )
+    else:
+        lines.append("No platform publication attempts recorded.")
     lines.extend(["", "## Agent status", ""])
     for agent in data["agents"]:
         lines.append(f"- {agent['name']} ({agent['role']}): **{agent['status']}**")
