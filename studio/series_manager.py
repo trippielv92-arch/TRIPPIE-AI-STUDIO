@@ -731,10 +731,11 @@ def set_story_documents(
             UPDATE stories
             SET master_story_path=?,
                 series_bible_path=?,
+                master_story_reviewed=CASE WHEN ?=1 THEN 0 ELSE master_story_reviewed END,
                 updated_at=CURRENT_TIMESTAMP
             WHERE id=?
             """,
-            (master_path, bible_path, story_id),
+            (master_path, bible_path, 1 if master_story_path is not None else 0, story_id),
         )
 
         _event(
