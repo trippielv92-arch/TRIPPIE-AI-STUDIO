@@ -115,6 +115,11 @@ def set_distribution_consent(db_path, episode_id, platform, privacy_level):
             """,
             (episode_id, platform, privacy_level),
         )
+        db.execute(
+            "UPDATE distribution_jobs SET status='queued', error='', updated_at=CURRENT_TIMESTAMP "
+            "WHERE episode_id=? AND platform='tiktok' AND status='blocked'",
+            (episode_id,),
+        )
         db.commit()
     return True
 
@@ -138,6 +143,11 @@ def set_public_media_url(db_path, episode_id, public_media_url):
                 confirmed_at=CURRENT_TIMESTAMP
             """,
             (episode_id, public_media_url.strip()),
+        )
+        db.execute(
+            "UPDATE distribution_jobs SET status='queued', error='', updated_at=CURRENT_TIMESTAMP "
+            "WHERE episode_id=? AND platform IN ('instagram', 'facebook') AND status='blocked'",
+            (episode_id,),
         )
         db.commit()
     return True
