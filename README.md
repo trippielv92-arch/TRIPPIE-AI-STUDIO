@@ -115,7 +115,9 @@ connect social accounts, or publish. See
 - **Distribution Agent:** maintains independent platform jobs, uses official API adapters, tracks asynchronous publishing and records success only after platform confirmation.
 - **Analytics Agent:** collects supported YouTube, TikTok, Instagram and Facebook metrics when the required OAuth scopes are available; stores measured snapshots and generates evidence-based reports.
 - **Communications/Report Agent:** creates owner reports, a local notification inbox and desktop/email/webhook delivery options.
-- **Background supervisor:** runs active workers on a schedule without activating paused agents.
+- **Background supervisor:** runs active workers on a schedule without activating paused agents; a database-scoped OS lock prevents duplicate supervisors, and failed cycles are checkpointed before the service retries.
+
+See [Background Worker Operations](docs/WORKER_OPERATIONS.md) for singleton locking, recovery behavior and restart limitations.
 
 ## Still to connect or build
 
