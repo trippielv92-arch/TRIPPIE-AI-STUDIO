@@ -103,8 +103,11 @@ class ReportingWorkerTests(unittest.TestCase):
         result = process_notification_once(self.db_path)
         self.assertEqual(result["status"], "sent")
         notifications = list_notifications(self.db_path)
-        self.assertEqual(notifications[0]["status"], "sent")
-        self.assertIsNotNone(notifications[0]["sent_at"])
+        inbox = next(
+            item for item in notifications if item["channel"] == "inbox"
+        )
+        self.assertEqual(inbox["status"], "sent")
+        self.assertIsNotNone(inbox["sent_at"])
 
     def test_notification_can_be_marked_read(self):
         create_owner_report(self.db_path)
