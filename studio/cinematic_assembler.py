@@ -139,9 +139,18 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
     root = Path(media_root).resolve()
     if not root.is_dir():
         raise CinematicAssemblyError("Media root directory does not exist.")
-    destination = Path(output_dir) if output_dir else root / "assembled"
+    incoming_root = (root / "incoming").resolve()
+    if not incoming_root.is_dir():
+        raise CinematicAssemblyError("media/incoming directory does not exist.")
+    destination = Path(output_dir) if output_dir else incoming_root / "assembled"
     destination.mkdir(parents=True, exist_ok=True)
     destination = destination.resolve()
+    try:
+        destination.relative_to(incoming_root)
+    except ValueError as exc:
+        raise CinematicAssemblyError(
+            "Assembled output must be stored inside media/incoming for QC hand-off."
+        ) from exc
     output = destination / spec["output_name"]
     if output.exists() and output.is_symlink():
         raise CinematicAssemblyError("Output path cannot be a symbolic link.")
@@ -239,6 +248,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
         "status": "assembled",
         "title": spec["title"],
         "output_path": str(output),
+        "media_path": output.relative_to(root).as_posix(),
         "duration_seconds": duration,
         "width": width,
         "height": height,
