@@ -91,7 +91,7 @@ class MarketingWorkerTests(unittest.TestCase):
                 db_path, story["id"], 1, "Episode One", 1, 10, "A secret appears."
             )
             save_episode_script(
-                db_path, episode["id"], "artifacts/scripts/marketing_episode.md",
+                db_path, episode["id"], str(root / "artifacts" / "scripts" / "marketing_episode.md"),
                 summary="A secret appears.",
             )
             set_episode_status(db_path, episode["id"], "script_ready", human_reviewed=True)
