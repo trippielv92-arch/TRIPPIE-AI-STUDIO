@@ -115,12 +115,21 @@ def render_episode_thumbnails(
         raise ThumbnailRenderError(f"QC-approved source video is not safe: {exc}") from exc
 
     project = Path(project_root).resolve()
-    marketing_root = (project / "artifacts" / "marketing").resolve()
     supplied_output = Path(output_dir)
-    if supplied_output.is_absolute():
-        destination = supplied_output.resolve()
-    else:
-        destination = (project / supplied_output).resolve()
+    raw_destination = supplied_output if supplied_output.is_absolute() else project / supplied_output
+    raw_marketing_root = project / "artifacts" / "marketing"
+    for candidate in (
+        project / "artifacts",
+        raw_marketing_root,
+        raw_destination,
+        *raw_destination.parents,
+    ):
+        if candidate.exists() and candidate.is_symlink():
+            raise ThumbnailRenderError(
+                "Symbolic links are not accepted in marketing output paths."
+            )
+    marketing_root = raw_marketing_root.resolve()
+    destination = raw_destination.resolve()
     try:
         destination.relative_to(marketing_root)
     except ValueError as exc:
@@ -128,12 +137,6 @@ def render_episode_thumbnails(
             "Thumbnail output must stay inside artifacts/marketing."
         ) from exc
     destination.mkdir(parents=True, exist_ok=True)
-    if destination.is_symlink():
-        raise ThumbnailRenderError("Thumbnail output directory cannot be a symbolic link.")
-
-    for parent in (marketing_root, *destination.parents):
-        if parent.exists() and parent.is_symlink():
-            raise ThumbnailRenderError("Symbolic links are not accepted in marketing output paths.")
 
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
