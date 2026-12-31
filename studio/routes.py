@@ -337,3 +337,285 @@ def settings():
 def health():
     return jsonify({"status": "ok", "application": "TRIPPIE_AI_STUDIO", "mode": "local prototype",
                     "video_generator": "not configured", "publishing": "not connected"})
+
+
+# Creative development dashboard — story planning and human review.
+from pathlib import Path
+
+from .series_manager import (
+    get_story, list_stories, list_episodes, get_episode,
+    set_episode_status,
+)
+from .task_manager import create_task
+from .series_worker import run_once as run_series_worker
+from .story_engine import generate_master_story
+from .episode_writer import generate_episode_script
+
+
+def _creative_root():
+    return Path(current_app.config["DATABASE"]).resolve().parent.parent
+
+
+def _safe_creative_document(raw_path):
+    """Resolve a stored creative artifact and reject paths outside this project."""
+    if not raw_path:
+        raise ValueError("The requested creative document has not been generated.")
+    root = _creative_root()
+    path = Path(raw_path).resolve()
+    if root not in path.parents:
+        raise ValueError("The creative document path is outside the studio workspace.")
+    if not path.is_file():
+        raise ValueError("The creative document is missing from the studio workspace.")
+    return path
+
+
+@bp.route("/creative")
+def creative():
+    stories = list_stories(current_app.config["DATABASE"])
+    return render_template("creative.html", stories=stories, categories=CATEGORIES)
+
+
+@bp.route("/creative/stories", methods=["POST"])
+def create_creative_story():
+    title = request.form.get("title", "").strip()
+    category = request.form.get("category", "").strip()
+    premise = request.form.get("premise", "").strip()
+    audience = request.form.get("target_audience", "General audience").strip()
+    series_format = request.form.get("format", "Episodic").strip()
+    try:
+        episode_count = int(request.form.get("planned_episode_count", "0"))
+    except (TypeError, ValueError):
+        episode_count = 0
+    requirements_text = request.form.get("requirements", "").strip()
+    requirements = [line.strip() for line in requirements_text.splitlines() if line.strip()]
+
+    if not title or len(title) > 160 or category not in CATEGORIES or not premise:
+        flash("Enter a title, valid category and clear series premise.", "error")
+        return redirect(url_for("main.creative"))
+    if not 1 <= episode_count <= 100:
+        flash("Plan between 1 and 100 episodes.", "error")
+        return redirect(url_for("main.creative"))
+    if len(premise) > 5000 or any(len(item) > 2000 for item in requirements):
+        flash("The premise or a creative requirement is too long.", "error")
+        return redirect(url_for("main.creative"))
+
+    try:
+        with db() as conn:
+            thinker = conn.execute(
+                "SELECT id, status FROM agents WHERE id=2"
+            ).fetchone()
+        if not thinker or thinker["status"] != "active":
+            raise ValueError("Thinker Agent is paused or unavailable. No agent was activated.")
+        task_id = create_task(
+            current_app.config["DATABASE"],
+            task_type="series_planning",
+            title=f"Plan series: {title}",
+            description="Owner-requested series bible and complete episode roadmap.",
+            payload={
+                "title": title,
+                "category": category,
+                "premise": premise,
+                "target_audience": audience,
+                "format": series_format,
+                "planned_episode_count": episode_count,
+                "requirements": requirements,
+            },
+            assigned_agent_id=2,
+            priority=70,
+            max_retries=1,
+            created_by="owner_dashboard",
+        )
+        result = run_series_worker(current_app.config["DATABASE"], agent_id=2)
+        if result.get("status") != "completed":
+            detail = result.get("error") or result.get("message") or "Planning task did not complete."
+            flash(f"Series planning did not complete: {detail}", "error")
+            return redirect(url_for("main.creative"))
+        story_id = result.get("story_id")
+        if not story_id:
+            raise RuntimeError("Planning completed without a verifiable story ID.")
+        log_event(
+            current_app.config["DATABASE"],
+            "Series plan generated",
+            f"{title}; task #{task_id}; story #{story_id}; {episode_count} episodes",
+        )
+        flash("Series created. Its bible and complete episode roadmap are saved for review.", "success")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    except Exception as exc:
+        current_app.logger.exception("Creative series planning failed")
+        flash(f"Series planning failed ({type(exc).__name__}). Check the task record and Gemini connection.", "error")
+        return redirect(url_for("main.creative"))
+
+
+@bp.route("/creative/stories/<int:story_id>")
+def creative_story(story_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    if not story:
+        flash("Series not found.", "error")
+        return redirect(url_for("main.creative"))
+    episodes = list_episodes(current_app.config["DATABASE"], story_id)
+    master_text = ""
+    bible_text = ""
+    roadmap_text = ""
+    try:
+        if story.get("master_story_path"):
+            master_text = _safe_creative_document(story["master_story_path"]).read_text(encoding="utf-8")
+        if story.get("series_bible_path"):
+            bible_text = _safe_creative_document(story["series_bible_path"]).read_text(encoding="utf-8")
+        roadmap_path = _creative_root() / "artifacts" / "stories" / story["story_code"] / "episode_roadmap.md"
+        if roadmap_path.is_file():
+            roadmap_text = roadmap_path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        flash(f"One creative artifact could not be opened: {exc}", "error")
+    return render_template(
+        "creative_story.html",
+        story=story,
+        episodes=episodes,
+        master_text=master_text,
+        bible_text=bible_text,
+        roadmap_text=roadmap_text,
+    )
+
+
+@bp.route("/creative/stories/<int:story_id>/master/generate", methods=["POST"])
+def generate_creative_master(story_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    if not story:
+        flash("Series not found.", "error")
+        return redirect(url_for("main.creative"))
+    try:
+        result = generate_master_story(
+            current_app.config["DATABASE"],
+            story_id,
+            output_root=str(_creative_root() / "artifacts" / "stories"),
+        )
+        log_event(current_app.config["DATABASE"], "Master story generated", f"Story #{story_id}; {result['character_count']} characters")
+        flash("Master story generated. It remains unreviewed until you explicitly review and save approval.", "success")
+    except Exception as exc:
+        current_app.logger.exception("Master story generation failed")
+        flash(f"Master story generation failed: {type(exc).__name__}: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/master/save", methods=["POST"])
+def save_creative_master(story_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    content = request.form.get("master_story", "")
+    if not story or not story.get("master_story_path"):
+        flash("Generate the master story before editing it.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    if not content.strip() or len(content) > 250000:
+        flash("Master story must contain text and stay under 250,000 characters.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        path = _safe_creative_document(story["master_story_path"])
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(content.rstrip() + "\n", encoding="utf-8")
+        temporary.replace(path)
+        with db() as conn:
+            conn.execute(
+                "UPDATE stories SET master_story_reviewed=0, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (story_id,),
+            )
+            conn.commit()
+        log_event(current_app.config["DATABASE"], "Master story edited", f"Story #{story_id}; review reset")
+        flash("Master story saved. Its review status was reset; review it again before scripting episodes.", "success")
+    except (OSError, ValueError) as exc:
+        flash(f"Could not save master story: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/master/review", methods=["POST"])
+def review_creative_master(story_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    if not story or not story.get("master_story_path"):
+        flash("A generated master story is required before review.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        path = _safe_creative_document(story["master_story_path"])
+        if not path.read_text(encoding="utf-8").strip():
+            raise ValueError("The master story is empty.")
+        with db() as conn:
+            conn.execute(
+                "UPDATE stories SET master_story_reviewed=1, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (story_id,),
+            )
+            conn.commit()
+        log_event(current_app.config["DATABASE"], "Master story human review recorded", f"Story #{story_id}")
+        flash("Master story marked as human-reviewed. You can now generate episode scripts.", "success")
+    except (OSError, ValueError) as exc:
+        flash(f"Master story review was not recorded: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/episodes/<int:episode_id>/generate", methods=["POST"])
+def generate_creative_episode(story_id, episode_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    episode = get_episode(current_app.config["DATABASE"], episode_id)
+    if not story or not episode or episode["story_id"] != story_id:
+        flash("Series or episode not found.", "error")
+        return redirect(url_for("main.creative"))
+    if not story.get("master_story_reviewed"):
+        flash("Review and mark the master story as reviewed before generating episode scripts.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        result = generate_episode_script(
+            current_app.config["DATABASE"],
+            story_id,
+            episode["episode_number"],
+            output_root=str(_creative_root() / "artifacts" / "scripts"),
+        )
+        log_event(current_app.config["DATABASE"], "Episode script generated", f"Story #{story_id}; episode {episode['episode_number']}; {result['scene_count']} scenes")
+        flash(f"Episode {episode['episode_number']} script generated with {result['scene_count']} scenes and {result['dialogue_line_count']} dialogue lines. Human review is still required.", "success")
+    except Exception as exc:
+        current_app.logger.exception("Episode script generation failed")
+        flash(f"Episode script generation failed: {type(exc).__name__}: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/episodes/<int:episode_id>/save", methods=["POST"])
+def save_creative_episode(story_id, episode_id):
+    episode = get_episode(current_app.config["DATABASE"], episode_id)
+    content = request.form.get("script", "")
+    if not episode or episode["story_id"] != story_id or not episode.get("script_path"):
+        flash("A generated episode script is required before editing.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    if not content.strip() or len(content) > 250000:
+        flash("Episode script must contain text and stay under 250,000 characters.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        path = _safe_creative_document(episode["script_path"])
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(content.rstrip() + "\n", encoding="utf-8")
+        temporary.replace(path)
+        with db() as conn:
+            conn.execute(
+                "UPDATE episodes SET human_reviewed=0, status='script_ready', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (episode_id,),
+            )
+            conn.commit()
+        log_event(current_app.config["DATABASE"], "Episode script edited", f"Story #{story_id}; episode {episode['episode_number']}; review reset")
+        flash("Episode script saved. Its human-review status was reset.", "success")
+    except (OSError, ValueError) as exc:
+        flash(f"Could not save episode script: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/episodes/<int:episode_id>/review", methods=["POST"])
+def review_creative_episode(story_id, episode_id):
+    episode = get_episode(current_app.config["DATABASE"], episode_id)
+    if not episode or episode["story_id"] != story_id or not episode.get("script_path"):
+        flash("A saved episode script is required before review.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        _safe_creative_document(episode["script_path"])
+        set_episode_status(
+            current_app.config["DATABASE"],
+            episode_id,
+            "script_ready",
+            human_reviewed=True,
+        )
+        log_event(current_app.config["DATABASE"], "Episode script human review recorded", f"Story #{story_id}; episode {episode['episode_number']}")
+        flash("Episode script marked as human-reviewed. This is not video QA or production approval.", "success")
+    except (OSError, ValueError) as exc:
+        flash(f"Episode review was not recorded: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
