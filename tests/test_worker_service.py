@@ -1,0 +1,64 @@
+"""Tests for the background worker supervisor."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from studio.db import connect, init_db
+from studio.worker_service import init_supervisor_schema, run_cycle
+
+
+class WorkerServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.db_path = str(self.root / "data" / "studio.db")
+        init_db(self.db_path)
+        init_supervisor_schema(self.db_path)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_supervisor_does_not_activate_paused_distribution_or_analytics_agents(self):
+        with connect(self.db_path) as db:
+            db.execute("UPDATE agents SET status='paused' WHERE name='Distribution Manager'")
+            db.execute("UPDATE agents SET status='paused' WHERE name='Analytics Agent'")
+            db.commit()
+        results = run_cycle(
+            self.db_path,
+            analytics_interval=86400,
+            report_interval=86400,
+        )
+        self.assertNotIn("distribution", results)
+        self.assertNotIn("analytics", results)
+        with connect(self.db_path) as db:
+            statuses = {
+                row["name"]: row["status"]
+                for row in db.execute(
+                    "SELECT name, status FROM agents"
+                ).fetchall()
+            }
+        self.assertEqual(statuses["Distribution Manager"], "paused")
+        self.assertEqual(statuses["Analytics Agent"], "paused")
+
+    def test_daily_report_runs_once_per_interval(self):
+        first = run_cycle(self.db_path, report_interval=86400)
+        second = run_cycle(self.db_path, report_interval=86400)
+        self.assertIn("report", first)
+        self.assertNotIn("report", second)
+        with connect(self.db_path) as db:
+            reports = db.execute("SELECT COUNT(*) FROM owner_reports").fetchone()[0]
+        self.assertEqual(reports, 1)
+
+    def test_supervisor_schema_is_idempotent(self):
+        init_supervisor_schema(self.db_path)
+        init_supervisor_schema(self.db_path)
+        with connect(self.db_path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='worker_checkpoints'"
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
