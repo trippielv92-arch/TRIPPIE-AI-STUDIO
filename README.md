@@ -63,7 +63,7 @@ Open **Creative Studio** from the local navigation to use the story-development 
 
 Planning, master-story generation and episode-script generation call the configured Gemini text service and may consume API quota. By default, these are owner-triggered actions. The opt-in autonomous episode mode can generate the next script after the owner has reviewed the master story. A failed task is recorded and does not count as a completed series plan.
 
-Human-reviewed scripts are still not video-QA-passed or production-approved. The autonomous mode is off by default; when explicitly enabled with both providers selected, only newly generated and structurally validated scripts are auto-marked reviewed. Existing manually edited scripts remain subject to owner review. No provider is installed or activated by this setting.
+Human-reviewed scripts are still not video-QA-passed or production-approved. The autonomous mode is off by default; when explicitly enabled with both providers selected, only newly generated and structurally validated scripts receive a distinct autonomous-approval flag; they are not mislabeled as human-reviewed. Existing manually edited scripts remain subject to owner review. No provider is installed or activated by this setting.
 
 ## Autonomous production pipeline foundation
 
