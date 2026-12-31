@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ report.title }} · TRIPPIE AI STUDIO{% endblock %}
+{% block heading %}Owner report preview{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <span class="eyebrow">{{ report.report_type }} · {{ report.report_date }}</span>
+  <h1>{{ report.title }}</h1>
+  <p>Generated {{ report.created_at }}. Preview paths refer to local workspace files.</p>
+  <a class="button" href="{{ url_for('main.owner_reports') }}">← Back to reports</a>
+</div>
+<section class="panel">
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65">{{ report_content }}</pre>
+</section>
+{% endblock %}

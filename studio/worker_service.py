@@ -1,0 +1,231 @@
+"""Long-running local background supervisor for the studio agents.
+
+Run with: python -m studio.worker_service
+The supervisor never activates agents or connects providers. It only runs
+workers whose agent records are already active.
+"""
+
+import argparse
+import logging
+import signal
+import sqlite3
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .db import connect, log_event
+from .reporting_worker import init_reporting_schema, process_notification_once
+
+
+LOG = logging.getLogger("trippie.worker")
+
+
+def init_supervisor_schema(db_path):
+    init_reporting_schema(db_path)
+    with connect(db_path) as db:
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS worker_checkpoints (
+                worker_name TEXT PRIMARY KEY,
+                last_run TEXT NOT NULL,
+                last_status TEXT NOT NULL DEFAULT '',
+                last_error TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        db.commit()
+
+
+def _agent(db_path, name_fragment):
+    with connect(db_path) as db:
+        row = db.execute(
+            """
+            SELECT id, name, role, status FROM agents
+            WHERE lower(name) LIKE ? OR lower(role) LIKE ?
+            ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            (f"%{name_fragment.lower()}%", f"%{name_fragment.lower()}%"),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _due(db_path, worker_name, interval_seconds):
+    with connect(db_path) as db:
+        row = db.execute(
+            "SELECT last_run FROM worker_checkpoints WHERE worker_name=?",
+            (worker_name,),
+        ).fetchone()
+    if not row:
+        return True
+    try:
+        last = datetime.fromisoformat(row["last_run"])
+    except ValueError:
+        return True
+    return (datetime.now(timezone.utc) - last).total_seconds() >= interval_seconds
+
+
+def _checkpoint(db_path, worker_name, status, error=""):
+    with connect(db_path) as db:
+        db.execute(
+            """
+            INSERT INTO worker_checkpoints(worker_name, last_run, last_status, last_error)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(worker_name) DO UPDATE SET
+                last_run=excluded.last_run,
+                last_status=excluded.last_status,
+                last_error=excluded.last_error
+            """,
+            (
+                worker_name,
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                status,
+                str(error)[:2000],
+            ),
+        )
+        db.commit()
+
+
+def _run_guarded(db_path, worker_name, function):
+    try:
+        result = function()
+        status = result.get("status", "completed") if isinstance(result, dict) else "completed"
+        _checkpoint(db_path, worker_name, status)
+        LOG.info("%s: %s", worker_name, result)
+        return result
+    except Exception as exc:
+        _checkpoint(db_path, worker_name, "error", f"{type(exc).__name__}: {exc}")
+        LOG.exception("%s failed", worker_name)
+        try:
+            log_event(
+                db_path,
+                "Background worker failed",
+                f"{worker_name}: {type(exc).__name__}: {exc}",
+            )
+        except Exception:
+            LOG.exception("Could not write worker failure to activity log")
+        return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+
+
+def run_cycle(db_path, analytics_interval=86400, report_interval=86400):
+    """Run one bounded cycle; safe to call repeatedly from a supervisor."""
+    init_supervisor_schema(db_path)
+    results = {}
+
+    # Process notifications first so existing owner alerts are not delayed.
+    for _ in range(10):
+        result = process_notification_once(db_path)
+        if result.get("status") == "idle":
+            break
+        results.setdefault("notifications", []).append(result)
+
+    # Independent QC gate. The active QA/Marketing & QA agent is required.
+    qa_agent = _agent(db_path, "quality")
+    if qa_agent and qa_agent["status"] == "active":
+        with connect(db_path) as db:
+            row = db.execute(
+                "SELECT episode_id FROM episode_pipeline WHERE state='qc_pending' "
+                "ORDER BY updated_at, episode_id LIMIT 1"
+            ).fetchone()
+        if row:
+            from .video_qc_worker import run_once as run_qc
+            results["qc"] = _run_guarded(
+                db_path, "video_qc",
+                lambda: run_qc(db_path, qa_agent["id"], row["episode_id"]),
+            )
+
+    # Marketing only receives episodes already passed by QC.
+    marketing_agent = _agent(db_path, "marketing")
+    if marketing_agent and marketing_agent["status"] == "active":
+        with connect(db_path) as db:
+            row = db.execute(
+                "SELECT episode_id FROM episode_pipeline WHERE state='marketing_pending' "
+                "ORDER BY updated_at, episode_id LIMIT 1"
+            ).fetchone()
+        if row:
+            from .marketing_worker import generate_marketing_package
+            results["marketing"] = _run_guarded(
+                db_path, "marketing",
+                lambda: generate_marketing_package(db_path, row["episode_id"]),
+            )
+
+    # Distribution is strictly gated by a QC-approved marketing package.
+    distribution_agent = _agent(db_path, "distribution")
+    if distribution_agent and distribution_agent["status"] == "active":
+        from .social_publishing_worker import run_once as run_distribution
+        results["distribution"] = _run_guarded(
+            db_path, "distribution",
+            lambda: run_distribution(db_path, distribution_agent["id"]),
+        )
+
+    analytics_agent = _agent(db_path, "analytics")
+    if (
+        analytics_agent and analytics_agent["status"] == "active"
+        and _due(db_path, "analytics", analytics_interval)
+    ):
+        from .analytics_worker import run_once as run_analytics
+        results["analytics"] = _run_guarded(
+            db_path, "analytics",
+            lambda: run_analytics(db_path, analytics_agent["id"]),
+        )
+
+    report_agent = _agent(db_path, "communications")
+    if (
+        report_agent and report_agent["status"] == "active"
+        and _due(db_path, "daily_report", report_interval)
+    ):
+        from .reporting_worker import run_once as run_report
+        results["report"] = _run_guarded(
+            db_path, "daily_report",
+            lambda: run_report(db_path, report_agent["id"], "daily"),
+        )
+
+    # Deliver notifications created during this cycle.
+    for _ in range(10):
+        result = process_notification_once(db_path)
+        if result.get("status") == "idle":
+            break
+        results.setdefault("notifications", []).append(result)
+    return results
+
+
+def serve(db_path, poll_seconds=20):
+    stop = {"requested": False}
+
+    def request_stop(_signum, _frame):
+        stop["requested"] = True
+
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
+    init_supervisor_schema(db_path)
+    LOG.info("TRIPPIE AI STUDIO background supervisor started for %s", db_path)
+    while not stop["requested"]:
+        run_cycle(db_path)
+        for _ in range(poll_seconds):
+            if stop["requested"]:
+                break
+            time.sleep(1)
+    LOG.info("TRIPPIE AI STUDIO background supervisor stopped.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the local TRIPPIE AI STUDIO background supervisor.")
+    parser.add_argument("--database", default="data/studio.db")
+    parser.add_argument("--poll-seconds", type=int, default=20)
+    parser.add_argument("--once", action="store_true", help="Run one cycle and exit.")
+    args = parser.parse_args()
+    if not 5 <= args.poll_seconds <= 3600:
+        parser.error("--poll-seconds must be between 5 and 3600.")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    db_path = str(Path(args.database).resolve())
+    if args.once:
+        print(run_cycle(db_path))
+    else:
+        serve(db_path, args.poll_seconds)
+
+
+if __name__ == "__main__":
+    main()

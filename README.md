@@ -86,20 +86,28 @@ workflow gate, not proof that a real multimodal QC model has inspected the video
 See [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md)
 for states, function contracts, retry behaviour and remaining integrations.
 
-## Not implemented / not connected
+## Implemented autonomous departments
 
-- No video-generation provider is integrated; FFmpeg rendering is an assembly/verification capability, not generative video.
-- No complete scene-to-video production adapter or voice-generation provider is connected.
-- The autonomous episode pipeline is an orchestration foundation; no video/audio generator is connected yet.\n- A Gemini multimodal QC worker now inspects sampled frames and audio against the approved episode script, records evidence and sends rejection corrections back to production.
-- The Marketing Agent prepares platform-specific captions, descriptions, hashtags, thumbnail briefs and teasers only after a passing QC result.
-- The Distribution Agent processes QC-approved marketing packages, tracks each platform separately and records publication only after platform confirmation.
-- The Analytics Agent stores real platform metrics, records data coverage and generates measured performance reports without inventing missing values.
-- The Marketing Agent generates validated YouTube, TikTok, Instagram and Facebook metadata after QC approval; actual publishing integrations are still pending.
-- The Analytics Agent now collects supported YouTube, TikTok, Instagram and Facebook metrics when valid OAuth scopes are configured, stores metric snapshots and creates evidence-based reports.
-- No automatic creative approval or child-safety certification exists. Automated QC cannot certify child safety.
-- Video generation, voice generation, publishing and platform analytics remain unconnected.
+- **Intelligent QC:** samples actual video frames and audio, compares them with the approved episode script, validates evidence, and sends rejected episodes back for corrections.
+- **Marketing Agent:** generates validated YouTube, TikTok, Instagram and Facebook metadata, hooks, teasers, thumbnail briefs and alt text after QC approval.
+- **Distribution Agent:** maintains independent platform jobs, uses official API adapters, tracks asynchronous publishing and records success only after platform confirmation.
+- **Analytics Agent:** collects supported YouTube, TikTok, Instagram and Facebook metrics when the required OAuth scopes are available; stores measured snapshots and generates evidence-based reports.
+- **Communications/Report Agent:** creates owner reports, a local notification inbox and desktop/email/webhook delivery options.
+- **Background supervisor:** runs active workers on a schedule without activating paused agents.
 
-Provider selection must account for actual API availability, licensing, quality, data handling and cost. No paid service, publishing action or agent activation should happen without owner approval.
+## Still to connect or build
+
+- The universal video/audio generation provider and full cinematic scene assembly are intentionally deferred to the next milestone.
+- Social developer apps, OAuth authorization, platform scopes and account credentials have not been connected. Credentials are entered locally through the OS keyring CLI.
+- Instagram and Facebook URL-pull publishing require publicly reachable HTTPS media hosting; this local-only project does not expose local files to the internet.
+- TikTok Direct Post requires per-post platform consent and app approval. This is a platform authorization requirement, not a creative re-review.
+- YouTube publishing requires OAuth scopes and an explicit privacy policy.
+- Analytics collectors require platform-specific read permissions; reports clearly mark unavailable data.
+- Sampled multimodal QC is not exhaustive frame-by-frame lip-sync verification and cannot certify child safety.
+
+See [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md), [Intelligent Video QC](docs/INTELLIGENT_VIDEO_QC.md), [Marketing Automation](docs/MARKETING_AUTOMATION.md), [Social Publishing](docs/SOCIAL_PUBLISHING.md), [Platform Analytics](docs/PLATFORM_ANALYTICS.md) and [Reporting & Notifications](docs/REPORTING_NOTIFICATIONS.md).
+
+Provider selection must account for real API availability, licensing, quality, data handling and cost. No paid service, account connection or agent activation is performed without owner approval. After QC approval, configured distribution adapters may publish automatically subject to each platform's own consent and policy requirements.
 
 ## Run on Windows 11 (PowerShell)
 
@@ -130,6 +138,26 @@ python app.py
 
 Then open `http://127.0.0.1:5000`.
 
+## Run the background supervisor
+
+The local background process runs active QC, Marketing, Distribution, Analytics and Report workers on their configured schedule. It does not activate paused agents.
+
+```bash
+cd ~/Desktop/TRIPPIE_AI_STUDIO
+source .venv/bin/activate
+python -m studio.worker_service
+```
+
+Run a single cycle for verification:
+
+```bash
+python -m studio.worker_service --once
+```
+
+The Communications Agent writes owner reports to `artifacts/reports/`. The Reports & Alerts dashboard contains the report archive and local notification inbox. Configure optional SMTP or HTTPS webhook delivery using `python -m studio.notification_credentials`; secrets are stored in the OS keyring.
+
+The supervisor is local, not hosted. Your computer, network connection and process must stay running while you are away. It resumes when restarted after downtime.
+
 ## Run tests
 
 ```bash
@@ -154,16 +182,15 @@ python -m compileall -q studio tests
 - Do not paste real API keys into prompts, source files, logs or chat.
 - Credentials should remain in the OS keyring; never commit local databases, generated media or secrets.
 - New agents remain paused until explicitly approved.
-- Do not publish, connect accounts, spend money or activate agents without owner approval.
-- Technical QA cannot certify creative quality or child safety. A human must review content before approval.
+- Do not connect accounts, spend money or activate paused agents without owner approval.
+- The Distribution Agent can publish only QC-approved episodes through authorized official APIs; TikTok's per-post consent and platform privacy requirements still apply.
+- Multimodal QC samples media and cannot certify every frame, perfect lip sync or child safety. Three unsuccessful corrections trigger owner intervention.
 
 Before hosting, implement authentication, CSRF protection, backup/recovery, audit controls and deployment hardening. Do not change the bind address to `0.0.0.0` as a shortcut.
 
 ## Next milestones
 
-1. Expose story creation, master-story generation and one-episode scripting through guarded dashboard workflows.
-2. Add stronger canon-aware validation for every generated character and location reference.
-3. Add scene production packages and continuity-aware visual/voice specifications.
-4. Evaluate one replaceable video provider against cost, quality, licensing and API access.
-5. Build video assembly and frame/audio QA with human review.
-6. Add authorized publishing and analytics integrations only after explicit approval.
+1. Select and connect one free-first universal video/audio generation provider after comparing quality, licensing, API access and cost.
+2. Build the cinematic scene assembly pipeline and connect its output to the existing QC → Marketing → Distribution → Analytics → Reporting workflow.
+3. Complete platform OAuth app review, account authorization and public media hosting where required.
+4. Start the background supervisor as a user-level system service after local testing and security hardening.
