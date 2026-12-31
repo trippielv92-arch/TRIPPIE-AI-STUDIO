@@ -46,6 +46,11 @@
         <div class="proposal-top"><div><h3>Episode {{ episode.episode_number }} — {{ episode.title }}</h3><p>{{ episode.summary }}</p></div>
           {% if episode.human_reviewed %}<span class="status approved">Reviewed</span>{% elif episode.script_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Planned</span>{% endif %}
         </div>
+        {% if episode.pipeline %}
+          <p class="tiny-note">Production pipeline: <strong>{{ episode.pipeline.state|replace('_', ' ') }}</strong>
+            {% if episode.pipeline.last_error %} · Last error: {{ episode.pipeline.last_error }}{% endif %}
+          </p>
+        {% endif %}
         {% if episode.script_path %}
           {% if episode.script_text %}
             <form method="post" action="{{ url_for('main.save_creative_episode', story_id=story.id, episode_id=episode.id) }}">
@@ -56,6 +61,17 @@
             <form method="post" action="{{ url_for('main.review_creative_episode', story_id=story.id, episode_id=episode.id) }}">
               <button class="button primary" type="submit">Mark episode script as reviewed</button>
             </form>
+            {% if episode.human_reviewed and story.master_story_reviewed and (not episode.pipeline or episode.pipeline.state in ['ready', 'revision_requested']) %}
+              <details class="qa-details">
+                <summary>Queue this episode for video production</summary>
+                <form method="post" action="{{ url_for('main.queue_episode_production', story_id=story.id, episode_id=episode.id) }}">
+                  <label>Production direction (optional)</label>
+                  <textarea name="generation_prompt" rows="3" maxlength="12000" placeholder="Preserve character designs, dialogue, cinematic style and the episode cliffhanger..."></textarea>
+                  <button class="button primary" type="submit">Queue video generation</button>
+                </form>
+                <p class="tiny-note">The queue is ready for a provider adapter. AI video generation is not connected yet.</p>
+              </details>
+            {% endif %}
           {% else %}<div class="notice warning"><strong>Script file unavailable</strong><p>The stored script path could not be opened. No review can be recorded until the file is restored.</p></div>{% endif %}
         {% else %}
           <p class="tiny-note">No script generated yet.</p>
@@ -66,6 +82,6 @@
       </div>
     {% endfor %}
   {% else %}<div class="empty">No episode roadmap entries were registered.</div>{% endif %}
-  <div class="notice warning"><strong>Human review is not video approval</strong><p>Scripts marked reviewed remain creative documents only. No video is generated, queued, approved or published from this screen.</p></div>
+  <div class="notice warning"><strong>Provider connection is the remaining generation step</strong><p>Reviewed episodes can now enter the production pipeline. The provider-neutral worker will assemble real provider scene files and submit the final MP4 to technical verification and QC. No AI provider is connected yet, and queued episodes will wait until one is registered.</p></div>
 </section>
 {% endblock %}

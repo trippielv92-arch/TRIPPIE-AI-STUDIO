@@ -113,6 +113,38 @@ class CreativeDashboardTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         mock_generate.assert_not_called()
 
+    def test_production_queue_requires_reviewed_master_and_episode(self):
+        response = self.client.post(
+            f"/creative/stories/{self.story['id']}/episodes/{self.episode['id']}/produce"
+        )
+        self.assertEqual(response.status_code, 302)
+        with connect(self.db_path) as conn:
+            count = conn.execute("SELECT COUNT(*) FROM episode_pipeline").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_reviewed_episode_can_enter_generation_queue(self):
+        with connect(self.db_path) as conn:
+            conn.execute(
+                "UPDATE stories SET master_story_reviewed=1 WHERE id=?",
+                (self.story["id"],),
+            )
+            conn.commit()
+        set_episode_status(
+            self.db_path, self.episode["id"], "script_ready", human_reviewed=True
+        )
+        response = self.client.post(
+            f"/creative/stories/{self.story['id']}/episodes/{self.episode['id']}/produce",
+            data={"generation_prompt": "Preserve the approved character designs."},
+        )
+        self.assertEqual(response.status_code, 302)
+        with connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT state, generation_prompt FROM episode_pipeline WHERE episode_id=?",
+                (self.episode["id"],),
+            ).fetchone()
+        self.assertEqual(row["state"], "generating")
+        self.assertIn("approved character designs", row["generation_prompt"])
+
     def test_script_review_rejects_episode_from_another_story(self):
         other = create_story(self.db_path, "Other Story", "Drama shorts", 1)
         response = self.client.post(

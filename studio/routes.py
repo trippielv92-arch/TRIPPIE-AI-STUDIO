@@ -452,8 +452,12 @@ def creative_story(story_id):
     if not story:
         flash("Series not found.", "error")
         return redirect(url_for("main.creative"))
+    from .production_pipeline import get_episode_pipeline
     episodes = list_episodes(current_app.config["DATABASE"], story_id)
     for episode in episodes:
+        episode["pipeline"] = get_episode_pipeline(
+            current_app.config["DATABASE"], episode["id"]
+        )
         episode["script_text"] = ""
         if episode.get("script_path"):
             try:
@@ -576,6 +580,46 @@ def generate_creative_episode(story_id, episode_id):
     except Exception as exc:
         current_app.logger.exception("Episode script generation failed")
         flash(f"Episode script generation failed: {type(exc).__name__}: {exc}", "error")
+    return redirect(url_for("main.creative_story", story_id=story_id))
+
+
+@bp.route("/creative/stories/<int:story_id>/episodes/<int:episode_id>/produce", methods=["POST"])
+def queue_episode_production(story_id, episode_id):
+    story = get_story(current_app.config["DATABASE"], story_id)
+    episode = get_episode(current_app.config["DATABASE"], episode_id)
+    if not story or not episode or episode["story_id"] != story_id:
+        flash("Series or episode not found.", "error")
+        return redirect(url_for("main.creative"))
+    if not story.get("master_story_reviewed") or not episode.get("human_reviewed"):
+        flash("Review the master story and episode script before queuing production.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    prompt = request.form.get("generation_prompt", "").strip()
+    if not prompt:
+        prompt = (
+            "Create a cinematic, scene-by-scene adaptation of the approved script. "
+            "Preserve the established character designs, voices, locations, story continuity "
+            "and cliffhanger. Use direct character dialogue, with no external narrator."
+        )
+    if len(prompt) > 12000:
+        flash("The generation prompt must stay under 12,000 characters.", "error")
+        return redirect(url_for("main.creative_story", story_id=story_id))
+    try:
+        from .production_pipeline import start_episode_generation
+        pipeline = start_episode_generation(
+            current_app.config["DATABASE"], episode_id, prompt
+        )
+        log_event(
+            current_app.config["DATABASE"],
+            "Episode queued for video generation",
+            f"Story #{story_id}; episode {episode['episode_number']}; pipeline #{pipeline['id']}",
+        )
+        flash(
+            "Episode queued. The provider-neutral production worker is ready, "
+            "but actual AI footage generation remains unavailable until a provider adapter is connected.",
+            "success",
+        )
+    except Exception as exc:
+        flash(f"Episode could not be queued: {type(exc).__name__}: {exc}", "error")
     return redirect(url_for("main.creative_story", story_id=story_id))
 
 

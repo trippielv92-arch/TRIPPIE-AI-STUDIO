@@ -97,7 +97,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 
 ## Still to connect or build
 
-- The universal video/audio generation provider and full cinematic scene assembly are intentionally deferred to the next milestone.
+- Provider-neutral video generation contract, output validation, reviewed-episode production queue and FFmpeg cinematic scene assembly are implemented. A real AI provider adapter is still not connected; no AI footage or voice generation is claimed.
 - Social developer apps, OAuth authorization, platform scopes and account credentials have not been connected. Credentials are entered locally through the OS keyring CLI.
 - Instagram and Facebook URL-pull publishing require publicly reachable HTTPS media hosting; this local-only project does not expose local files to the internet.
 - TikTok Direct Post requires per-post platform consent and app approval. This is a platform authorization requirement, not a creative re-review.
@@ -105,7 +105,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 - Analytics collectors require platform-specific read permissions; reports clearly mark unavailable data.
 - Sampled multimodal QC is not exhaustive frame-by-frame lip-sync verification and cannot certify child safety.
 
-See [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md), [Intelligent Video QC](docs/INTELLIGENT_VIDEO_QC.md), [Marketing Automation](docs/MARKETING_AUTOMATION.md), [Social Publishing](docs/SOCIAL_PUBLISHING.md), [Platform Analytics](docs/PLATFORM_ANALYTICS.md) and [Reporting & Notifications](docs/REPORTING_NOTIFICATIONS.md).
+See [Video Generation & Cinematic Assembly](docs/VIDEO_GENERATION_AND_CINEMATIC_ASSEMBLY.md), [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md), [Intelligent Video QC](docs/INTELLIGENT_VIDEO_QC.md), [Marketing Automation](docs/MARKETING_AUTOMATION.md), [Social Publishing](docs/SOCIAL_PUBLISHING.md), [Platform Analytics](docs/PLATFORM_ANALYTICS.md) and [Reporting & Notifications](docs/REPORTING_NOTIFICATIONS.md).
 
 Provider selection must account for real API availability, licensing, quality, data handling and cost. No paid service, account connection or agent activation is performed without owner approval. After QC approval, configured distribution adapters may publish automatically subject to each platform's own consent and policy requirements.
 
