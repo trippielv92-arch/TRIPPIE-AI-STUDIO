@@ -252,7 +252,7 @@ def run_once(db_path, agent_id):
             SELECT j.* FROM distribution_jobs j
             JOIN episode_pipeline p ON p.episode_id=j.episode_id
             WHERE p.state='distribution_pending'
-              AND j.status IN ('queued', 'processing', 'blocked', 'failed')
+              AND j.status IN ('queued', 'processing')
             ORDER BY CASE j.status WHEN 'processing' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
                      j.created_at, j.id
             LIMIT 1
