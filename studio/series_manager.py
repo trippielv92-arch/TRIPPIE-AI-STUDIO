@@ -509,6 +509,9 @@ def approve_episode_autonomously(db_path, episode_id, reason):
             raise ValueError("Episode does not exist.")
         if not episode["script_path"] or episode["status"] != "script_ready":
             raise ValueError("A saved, script-ready episode is required.")
+        script_file = Path(episode["script_path"])
+        if not script_file.is_file() or script_file.stat().st_size <= 0:
+            raise ValueError("The episode script file must exist and be non-empty.")
         if not episode["master_story_reviewed"]:
             raise ValueError("The master story must be human-reviewed first.")
         db.execute(
