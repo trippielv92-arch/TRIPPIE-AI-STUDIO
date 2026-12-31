@@ -140,7 +140,7 @@ Then open `http://127.0.0.1:5000`.
 
 ## Run the background supervisor
 
-The local background process runs active QC, Marketing, Distribution, Analytics and Report workers on their configured schedule. It does not activate paused agents.
+The local background process runs active Thinker series-planning and creative-task workers, QC, Marketing, Distribution, Analytics and Report workers on their configured schedule. Video Producer jobs run only when an installed provider is explicitly selected with `TRIPPIE_VIDEO_PROVIDER`. It does not activate paused agents.
 
 ```bash
 cd ~/Desktop/TRIPPIE_AI_STUDIO
@@ -156,7 +156,7 @@ python -m studio.worker_service --once
 
 The Communications Agent writes owner reports to `artifacts/reports/`. The Reports & Alerts dashboard contains the report archive and local notification inbox. Configure optional SMTP or HTTPS webhook delivery using `python -m studio.notification_credentials`; secrets are stored in the OS keyring.
 
-The supervisor is local, not hosted. Your computer, network connection and process must stay running while you are away. It resumes when restarted after downtime.
+The supervisor is local, not hosted. Your computer, network connection and process must stay running while you are away. It resumes when restarted after downtime. See [Video Generation & Cinematic Assembly](docs/VIDEO_GENERATION_AND_CINEMATIC_ASSEMBLY.md) for the provider entry-point contract and curated cinematic themes.
 
 ## Run tests
 
