@@ -244,7 +244,7 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
         self.assertIn("Mara", video.request.metadata["character_profiles"])
         self.assertIn("direct in-scene character dialogue", video.request.prompt)
         self.assertEqual(audio.request.dialogue_lines[0]["character"], "Mara")
-        self.assertEqual(audio.request.voice_profiles["Tom"]["voice_profile"], "Light tenor.")
+        self.assertEqual(audio.request.voice_profiles["Tom"]["voice_profile"], "Light tenor, quick rhythm, clear articulation.")
         assemble.assert_called_once()
         mixer.assert_called_once()
 
