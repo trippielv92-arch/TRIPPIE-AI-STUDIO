@@ -124,7 +124,7 @@ class ProductionPipelineTests(unittest.TestCase):
 
     def test_only_one_episode_can_generate_until_previous_passes_qc(self):
         self._start_first()
-        with self.assertRaisesRegex(ValueError, "previous episode must pass QC"):
+        with self.assertRaisesRegex(ValueError, "still generating or awaiting QC"):
             start_episode_generation(
                 self.db_path,
                 self.episodes[1],
@@ -169,15 +169,19 @@ class ProductionPipelineTests(unittest.TestCase):
 
     def test_qc_approval_is_separate_from_marketing_and_distribution(self):
         self._start_first()
+        with self.assertRaisesRegex(ValueError, "QC-approved"):
+            save_marketing_package(
+                self.db_path,
+                self.episodes[0],
+                {"title": "Episode One"},
+            )
+
         self._submit(self.episodes[0])
         record_qc_result(
             self.db_path,
             self.episodes[0],
             self._passing_report(),
         )
-
-        with self.assertRaisesRegex(ValueError, "QC-approved"):
-            save_marketing_package(self.db_path, self.episodes[0], {"title": "Episode One"})
 
         pipeline = save_marketing_package(
             self.db_path,
