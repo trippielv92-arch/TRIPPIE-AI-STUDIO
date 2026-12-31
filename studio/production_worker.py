@@ -103,12 +103,12 @@ def parse_character_voice_profiles(master_story_text):
     if not isinstance(master_story_text, str) or not master_story_text.strip():
         raise ValueError("Reviewed master-story canon is required.")
     section = re.search(
-        r"(?ms)^## Character Canon\\s*(.*?)(?=^## |\\Z)",
+        r"(?ms)^## Character Canon\s*(.*?)(?=^## |\Z)",
         master_story_text,
     )
     if not section:
         raise ValueError("Master story is missing its Character Canon section.")
-    headings = list(re.finditer(r"(?m)^### (.+?)\\s*$", section.group(1)))
+    headings = list(re.finditer(r"(?m)^### (.+?)\s*$", section.group(1)))
     profiles = {}
     content = section.group(1)
     for index, heading in enumerate(headings):
@@ -117,7 +117,7 @@ def parse_character_voice_profiles(master_story_text):
         name = heading.group(1).strip()
         def detail(label):
             match = re.search(
-                rf"(?m)^- \\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$",
+                rf"(?m)^- \*\*{re.escape(label)}:\*\*\s*(.+?)\s*$",
                 block,
             )
             return match.group(1).strip() if match else ""
