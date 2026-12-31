@@ -79,6 +79,25 @@ class WorkerServiceTests(unittest.TestCase):
             ).fetchone()["status"]
         self.assertEqual(status, "active")
 
+    def test_supervisor_holds_video_when_audio_provider_is_missing(self):
+        with connect(self.db_path) as db:
+            db.execute(
+                "UPDATE agents SET status='active' WHERE name='Video Producer'"
+            )
+            db.commit()
+        with patch.dict(
+            "os.environ",
+            {"TRIPPIE_VIDEO_PROVIDER": "mock-video", "TRIPPIE_AUDIO_PROVIDER": ""},
+        ), patch(
+            "studio.video_providers.get_video_provider", return_value=object()
+        ), patch("studio.production_worker.run_once") as generate:
+            results = run_cycle(
+                self.db_path, analytics_interval=86400, report_interval=86400
+            )
+        self.assertEqual(results["generation"]["status"], "blocked")
+        self.assertIn("cannot be produced without dialogue", results["generation"]["message"])
+        generate.assert_not_called()
+
     def test_supervisor_schema_is_idempotent(self):
         init_supervisor_schema(self.db_path)
         init_supervisor_schema(self.db_path)
