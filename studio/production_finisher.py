@@ -82,6 +82,15 @@ def _safe_caption_text(value):
     return " ".join(str(value).replace("\r", " ").replace("\n", " ").split()).replace("-->", "—>")
 
 
+def _write_text_file(path, value):
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    if path.is_symlink() or temporary.is_symlink():
+        raise ProductionFinishingError("Symbolic links are not accepted for finishing text assets.")
+    temporary.write_text(value, encoding="utf-8")
+    temporary.replace(path)
+
+
 def _write_subtitles(
     caption_path, text_dir, dialogue_lines, audio_files, dialogue_timing,
     scene_timeline, ffprobe, total_duration,
@@ -119,10 +128,10 @@ def _write_subtitles(
         )
         text_file = text_dir / f"dialogue_{index:04d}.txt"
         wrapped = textwrap.wrap(subtitle, width=54, max_lines=3, placeholder="…")
-        text_file.write_text("\n".join(wrapped), encoding="utf-8")
+        _write_text_file(text_file, "\n".join(wrapped))
         text_files.append((text_file, start["start_seconds"], end))
     caption_path.parent.mkdir(parents=True, exist_ok=True)
-    caption_path.write_text("\n".join(entries), encoding="utf-8")
+    _write_text_file(caption_path, "\n".join(entries))
     return text_files
 
 
@@ -204,15 +213,15 @@ def finish_episode_video(
         raise ProductionFinishingError("Series and episode titles are required for the opening card.")
 
     title_file = text_dir / "opening_title.txt"
-    title_file.write_text(
+    _write_text_file(
+        title_file,
         "\n".join([series_title, f"Episode {episode_number}: {episode_title}"]),
-        encoding="utf-8",
     )
     final_card_file = text_dir / "final_card.txt"
-    final_card_file.write_text(
+    _write_text_file(
+        final_card_file,
         "SEASON FINALE\nThanks for watching" if episode_number >= planned_count
         else "NEXT EPISODE\nFollow to continue",
-        encoding="utf-8",
     )
 
     filters = [
