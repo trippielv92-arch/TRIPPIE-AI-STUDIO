@@ -47,15 +47,21 @@ def delete_secret(platform, name):
 def connection_status():
     result = {}
     required = {
-        "youtube": ("access_token",),
+        "youtube": ("access_token", "refresh_token", "client_id", "client_secret"),
         "tiktok": ("access_token", "open_id"),
         "instagram": ("access_token", "user_id"),
         "facebook": ("access_token", "page_id"),
     }
     for platform, names in required.items():
         present = {name: bool(get_secret(platform, name)) for name in names}
+        if platform == "youtube":
+            configured = bool(present["access_token"]) or all(
+                present[name] for name in ("refresh_token", "client_id", "client_secret")
+            )
+        else:
+            configured = all(present.values())
         result[platform] = {
-            "configured": all(present.values()),
+            "configured": configured,
             "credentials": present,
         }
     return result
