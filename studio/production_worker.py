@@ -8,6 +8,7 @@ import json
 import re
 from pathlib import Path
 
+from .audio_providers import AudioGenerationRequest
 from .cinematic_assembler import assemble_episode
 from .db import connect
 from .production_pipeline import submit_video_for_qc
@@ -97,6 +98,77 @@ def _read_approved_master(project_root, master_path):
     return resolved.read_text(encoding="utf-8")
 
 
+def parse_character_voice_profiles(master_story_text):
+    """Read stable appearance/personality/voice guidance from the reviewed canon."""
+    if not isinstance(master_story_text, str) or not master_story_text.strip():
+        raise ValueError("Reviewed master-story canon is required.")
+    section = re.search(
+        r"(?ms)^## Character Canon\\s*(.*?)(?=^## |\\Z)",
+        master_story_text,
+    )
+    if not section:
+        raise ValueError("Master story is missing its Character Canon section.")
+    headings = list(re.finditer(r"(?m)^### (.+?)\\s*$", section.group(1)))
+    profiles = {}
+    content = section.group(1)
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(content)
+        block = content[heading.end():end]
+        name = heading.group(1).strip()
+        def detail(label):
+            match = re.search(
+                rf"(?m)^- \\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$",
+                block,
+            )
+            return match.group(1).strip() if match else ""
+        profile = {
+            "appearance": detail("Appearance"),
+            "personality": detail("Personality"),
+            "voice_profile": detail("Voice profile"),
+            "story_role": detail("Role"),
+        }
+        if not profile["appearance"] or not profile["voice_profile"]:
+            raise ValueError(f"Character canon is missing appearance or voice profile for {name}.")
+        profiles[name] = profile
+    if not profiles:
+        raise ValueError("Character Canon contains no character profiles.")
+    return profiles
+
+
+def build_audio_generation_request(
+    episode_id, scenes, master_story_text, output_dir,
+    language="en", music_prompt=None,
+):
+    """Create ordered dialogue-to-speech input with canon-bound voice profiles."""
+    profiles = parse_character_voice_profiles(master_story_text)
+    dialogue = []
+    for scene in scenes:
+        for line in scene.get("dialogue", []):
+            character = line.get("character")
+            if character not in profiles:
+                raise ValueError(
+                    f"Dialogue speaker '{character}' is missing from Character Canon."
+                )
+            dialogue.append({
+                "scene_number": scene["scene_number"],
+                "location": scene["location"],
+                "character": character,
+                "delivery": line.get("delivery", "Natural"),
+                "text": line["line"],
+            })
+    if not dialogue:
+        raise ValueError("The episode contains no character dialogue to synthesize.")
+    return AudioGenerationRequest(
+        episode_id=episode_id,
+        dialogue_lines=tuple(dialogue),
+        voice_profiles=profiles,
+        output_dir=Path(output_dir),
+        language=language,
+        music_prompt=music_prompt,
+        metadata={"scene_count": len(scenes), "dialogue_line_count": len(dialogue)},
+    )
+
+
 def build_generation_prompt(base_prompt, script_text, episode):
     """Combine the approved script and correction instructions for a provider."""
     if not isinstance(script_text, str) or not script_text.strip():
@@ -181,6 +253,7 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
         script_text = _read_approved_script(project_root, row["script_path"])
         scenes = parse_episode_scenes(script_text)
         master_canon = _read_approved_master(project_root, row["master_story_path"])
+        character_profiles = parse_character_voice_profiles(master_canon)
         prompt = build_generation_prompt(row["generation_prompt"], script_text, dict(row))
         output_dir = (
             media_root / "incoming" / "provider_jobs"
@@ -200,6 +273,7 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
                 "episode_title": row["episode_title"],
                 "category": row["category"],
                 "master_story_canon": master_canon,
+                "character_profiles": character_profiles,
                 "scene_count": len(scenes),
             },
         )
