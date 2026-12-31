@@ -590,8 +590,8 @@ def queue_episode_production(story_id, episode_id):
     if not story or not episode or episode["story_id"] != story_id:
         flash("Series or episode not found.", "error")
         return redirect(url_for("main.creative"))
-    if not story.get("master_story_reviewed") or not episode.get("human_reviewed"):
-        flash("Review the master story and episode script before queuing production.", "error")
+    if not story.get("master_story_reviewed") or not (episode.get("human_reviewed") or episode.get("autonomous_approved")):
+        flash("The master story and episode script must be human-reviewed or explicitly approved by autonomous mode before queuing production.", "error")
         return redirect(url_for("main.creative_story", story_id=story_id))
     prompt = request.form.get("generation_prompt", "").strip()
     if not prompt:
@@ -640,7 +640,7 @@ def save_creative_episode(story_id, episode_id):
         temporary.replace(path)
         with db() as conn:
             conn.execute(
-                "UPDATE episodes SET human_reviewed=0, status='script_ready', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                "UPDATE episodes SET human_reviewed=0, autonomous_approved=0, status='script_ready', updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 (episode_id,),
             )
             conn.commit()

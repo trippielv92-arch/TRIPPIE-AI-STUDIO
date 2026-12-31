@@ -61,9 +61,9 @@ Open **Creative Studio** from the local navigation to use the story-development 
 5. Generate one episode script at a time. Script generation is locked until the master story is human-reviewed. The writer uses the canon and previous episode continuity.
 6. Edit and save each episode script, then explicitly mark it as human-reviewed. Editing resets that episode's review flag.
 
-Planning, master-story generation and episode-script generation call the configured Gemini text service and may consume API quota. They are owner-triggered actions. A failed task is recorded and does not count as a completed series plan.
+Planning, master-story generation and episode-script generation call the configured Gemini text service and may consume API quota. By default, these are owner-triggered actions. The opt-in autonomous episode mode can generate the next script after the owner has reviewed the master story. A failed task is recorded and does not count as a completed series plan.
 
-Human-reviewed scripts are still not video-QA-passed or production-approved. This milestone does not activate the Video Producer, enqueue production, select a video provider, generate media, connect social accounts, publish or spend money. The existing video-production integrations remain future work.
+Human-reviewed scripts are still not video-QA-passed or production-approved. The autonomous mode is off by default; when explicitly enabled with both providers selected, only newly generated and structurally validated scripts receive a distinct autonomous-approval flag; they are not mislabeled as human-reviewed. Existing manually edited scripts remain subject to owner review. No provider is installed or activated by this setting.
 
 ## Autonomous production pipeline foundation
 
@@ -85,6 +85,28 @@ workflow gate, not proof that a real multimodal QC model has inspected the video
 
 See [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md)
 for states, function contracts, retry behaviour and remaining integrations.
+
+## Autonomous episode production (opt-in)
+
+The Thinker can continue an owner-created series automatically after the master
+story has been reviewed. It generates one eligible episode script, checks the
+script structure, queues video plus character dialogue production, and waits
+for QC before moving to the next episode. QC corrections take priority.
+
+Autonomy is disabled by default. Enable it only after reviewing provider
+pricing, quotas, licensing and commercial rights:
+
+```bash
+export TRIPPIE_AUTONOMOUS_PRODUCTION=1
+export TRIPPIE_VIDEO_PROVIDER=YOUR_APPROVED_VIDEO_ADAPTER
+export TRIPPIE_AUDIO_PROVIDER=YOUR_APPROVED_AUDIO_ADAPTER
+python -m studio.worker_service
+```
+
+The scheduler never auto-approves the master story or an existing manually
+edited script. It does not create new series without an owner-provided brief,
+connect social accounts, or publish. See
+[Autonomous Episode Production](docs/AUTONOMOUS_EPISODE_PRODUCTION.md).
 
 ## Implemented autonomous departments
 

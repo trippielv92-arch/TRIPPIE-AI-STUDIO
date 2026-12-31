@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from studio.db import connect, init_db
+from studio.production_pipeline import init_pipeline_schema
 from studio.worker_service import init_supervisor_schema, run_cycle
 
 
@@ -97,6 +98,30 @@ class WorkerServiceTests(unittest.TestCase):
         self.assertEqual(results["generation"]["status"], "blocked")
         self.assertIn("cannot be produced without dialogue", results["generation"]["message"])
         generate.assert_not_called()
+
+    def test_supervisor_runs_autonomous_scheduler_only_after_explicit_opt_in(self):
+        with connect(self.db_path) as db:
+            db.execute(
+                "UPDATE agents SET status='active' WHERE name='Video Producer'"
+            )
+            db.commit()
+        init_pipeline_schema(self.db_path)
+        environment = {
+            "TRIPPIE_VIDEO_PROVIDER": "mock-video",
+            "TRIPPIE_AUDIO_PROVIDER": "mock-audio",
+            "TRIPPIE_AUTONOMOUS_PRODUCTION": "1",
+        }
+        with patch.dict("os.environ", environment), patch(
+            "studio.video_providers.get_video_provider", return_value=object()
+        ), patch(
+            "studio.autonomous_production.run_once",
+            return_value={"status": "queued", "episode_id": 17},
+        ) as autonomous:
+            results = run_cycle(
+                self.db_path, analytics_interval=86400, report_interval=86400
+            )
+        self.assertEqual(results["autonomous_production"]["status"], "queued")
+        autonomous.assert_called_once()
 
     def test_supervisor_schema_is_idempotent(self):
         init_supervisor_schema(self.db_path)

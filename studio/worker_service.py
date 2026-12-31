@@ -159,6 +159,19 @@ def run_cycle(db_path, analytics_interval=86400, report_interval=86400):
                         ),
                     }
                 else:
+                    if os.environ.get("TRIPPIE_AUTONOMOUS_PRODUCTION", "").strip().lower() in {
+                        "1", "true", "yes", "on"
+                    }:
+                        from .autonomous_production import run_once as run_autonomous_production
+                        results["autonomous_production"] = _run_guarded(
+                            db_path, "autonomous_production",
+                            lambda: run_autonomous_production(
+                                db_path,
+                                thinker_agent_id=thinker_agent["id"] if thinker_agent else 2,
+                                video_provider_name=provider_name,
+                                audio_provider_name=audio_provider_name,
+                            ),
+                        )
                     with connect(db_path) as db:
                         row = db.execute(
                             "SELECT 1 FROM episode_pipeline WHERE state='generating' LIMIT 1"

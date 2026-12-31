@@ -44,7 +44,7 @@
     {% for episode in episodes %}
       <div class="proposal">
         <div class="proposal-top"><div><h3>Episode {{ episode.episode_number }} — {{ episode.title }}</h3><p>{{ episode.summary }}</p></div>
-          {% if episode.human_reviewed %}<span class="status approved">Reviewed</span>{% elif episode.script_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Planned</span>{% endif %}
+          {% if episode.human_reviewed %}<span class="status approved">Human reviewed</span>{% elif episode.autonomous_approved %}<span class="status approved">Autonomously approved</span>{% elif episode.script_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Planned</span>{% endif %}
         </div>
         {% if episode.pipeline %}
           <p class="tiny-note">Production pipeline: <strong>{{ episode.pipeline.state|replace('_', ' ') }}</strong>
@@ -61,7 +61,7 @@
             <form method="post" action="{{ url_for('main.review_creative_episode', story_id=story.id, episode_id=episode.id) }}">
               <button class="button primary" type="submit">Mark episode script as reviewed</button>
             </form>
-            {% if episode.human_reviewed and story.master_story_reviewed and (not episode.pipeline or episode.pipeline.state in ['ready', 'revision_requested']) %}
+            {% if (episode.human_reviewed or episode.autonomous_approved) and story.master_story_reviewed and (not episode.pipeline or episode.pipeline.state in ['ready', 'revision_requested']) %}
               <details class="qa-details">
                 <summary>Queue this episode for video production</summary>
                 <form method="post" action="{{ url_for('main.queue_episode_production', story_id=story.id, episode_id=episode.id) }}">
