@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from studio.audio_assembler import AudioAssemblyError
 from studio.audio_providers import AudioGenerationResult
 from studio.db import connect, init_db
 from studio.production_pipeline import start_episode_generation
@@ -271,7 +272,7 @@ class ProductionWorkerIntegrationTests(unittest.TestCase):
         ), patch(
             "studio.production_pipeline.verify_incoming_video"
         ) as verify:
-            with self.assertRaises(Exception):
+            with self.assertRaises(AudioAssemblyError):
                 run_once(self.db_path, provider=video, audio_provider=audio)
 
         verify.assert_not_called()
