@@ -453,6 +453,13 @@ def creative_story(story_id):
         flash("Series not found.", "error")
         return redirect(url_for("main.creative"))
     episodes = list_episodes(current_app.config["DATABASE"], story_id)
+    for episode in episodes:
+        episode["script_text"] = ""
+        if episode.get("script_path"):
+            try:
+                episode["script_text"] = _safe_creative_document(episode["script_path"]).read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                episode["script_text"] = ""
     master_text = ""
     bible_text = ""
     roadmap_text = ""
