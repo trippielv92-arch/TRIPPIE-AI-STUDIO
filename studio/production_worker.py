@@ -19,6 +19,7 @@ from .audio_providers import (
     validate_audio_result,
 )
 from .cinematic_assembler import assemble_episode
+from .production_finisher import finish_episode_video
 from .db import connect
 from .production_pipeline import submit_video_for_qc
 from .video_providers import (
@@ -294,7 +295,7 @@ def run_once(
             SELECT p.episode_id, p.generation_prompt, p.generation_count,
                    e.script_path, e.episode_number, e.title AS episode_title,
                    e.story_id, s.title AS story_title, s.category,
-                   s.master_story_path
+                   s.master_story_path, s.planned_episode_count
             FROM episode_pipeline p
             JOIN episodes e ON e.id=p.episode_id
             JOIN stories s ON s.id=e.story_id
@@ -409,10 +410,30 @@ def run_once(
             ).as_posix(),
             original_audio_volume=0.18,
         )
+        finished = finish_episode_video(
+            video_path=mixed["media_path"],
+            audio_result=audio_result,
+            dialogue_lines=audio_request.dialogue_lines,
+            scene_timeline=scene_timeline,
+            episode_metadata={
+                "episode_id": episode_id,
+                "generation_count": row["generation_count"],
+                "series_title": row["story_title"],
+                "episode_title": row["episode_title"],
+                "episode_number": row["episode_number"],
+                "planned_episode_count": row["planned_episode_count"],
+            },
+            media_root=media_root,
+            output_path=(
+                Path("incoming") / "assembled"
+                / f"episode_{episode_id}_generation_{row['generation_count']}_finished.mp4"
+            ).as_posix(),
+            project_root=project_root,
+        )
         pipeline = submit_video_for_qc(
             db_path,
             episode_id,
-            mixed["media_path"],
+            finished["media_path"],
             media_root,
         )
         return {
@@ -423,9 +444,10 @@ def run_once(
             "dialogue_line_count": len(audio_request.dialogue_lines),
             "scene_count": len(scenes),
             "scene_manifest": str(manifest_path),
-            "media_path": mixed["media_path"],
+            "media_path": finished["media_path"],
             "assembly": assembled,
             "audio_mix": mixed,
+            "finishing": finished,
             "pipeline": pipeline,
         }
     except Exception as exc:

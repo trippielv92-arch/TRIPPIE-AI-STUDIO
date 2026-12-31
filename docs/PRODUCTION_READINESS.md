@@ -24,10 +24,11 @@ The preflight checks:
 
 The production worker now invokes the selected audio adapter, validates one
 clip and timing record per approved dialogue line, checks scene-relative timing,
-mixes dialogue and optional music into a separate final MP4, and submits that
-mixed file to technical verification and QC. Both video and audio providers
-must be registered and selected. The preflight does not contact either provider
-or verify provider billing, licensing, or output quality.
+mixes dialogue and optional music, burns subtitles, adds opening/end cards,
+writes an SRT sidecar, verifies the finished MP4, and submits that finished file
+to technical verification and QC. Both video and audio providers must be
+registered and selected. The preflight does not contact either provider or
+verify provider billing, licensing, or output quality.
 
 A passing preflight is necessary but not sufficient: a real episode must still
 be generated, technically verified, inspected by creative QC, and reviewed

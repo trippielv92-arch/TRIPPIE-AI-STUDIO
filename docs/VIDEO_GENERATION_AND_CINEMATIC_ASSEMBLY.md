@@ -14,12 +14,13 @@ Provider output is accepted only when each file:
 - is inside the generation job's output directory; and
 - uses a supported video extension.
 
-The Video Producer worker in `studio/production_worker.py` reads the reviewed
-episode script and the saved generation/correction prompt, sends them to the
+The Video Producer worker in `studio/production_worker.py` reads the approved
+episode script and saved generation/correction prompt, sends them to the
 selected registered provider, validates the returned files, creates a scene
-manifest and assembles the scenes. The final MP4 is submitted to the existing
-technical verification and QC pipeline. A provider failure is recorded against
-the episode without falsely moving it to QC.
+manifest, assembles the scenes, synthesizes and mixes character dialogue, burns
+subtitles, adds opening/end cards, and submits the finished MP4 to technical
+verification and QC. A provider or finishing failure is recorded against the
+episode without falsely moving it to QC.
 
 ## Structured scene and voice hand-off
 
@@ -110,10 +111,13 @@ per-show art direction, character-specific lighting or a professional colorist.
 The assembler normalizes scene dimensions, frame rate, pixel format and audio,
 joins clips in manifest order, returns a per-scene timing map for dialogue
 synchronization, and validates the assembled MP4 with FFprobe. The dialogue
-mixer then adds the canon-bound speech and optional music and verifies the final
-MP4 again. It stores the final result under
-`media/incoming/assembled/` and returns a media-relative path suitable for
-`submit_video_for_qc`.
+mixer adds canon-bound speech and optional music. The production finisher then
+uses the same scene timing and audio-file durations to create a timed SRT
+sidecar, burn dialogue subtitles, overlay the series/episode opening title and
+add an episode-aware next-episode or season-finale end card. It re-encodes the
+video while preserving the mixed audio stream, verifies the finished MP4 with
+FFprobe, and stores it under `media/incoming/assembled/`. The SRT sidecar is
+stored under `artifacts/captions/` for later platform caption upload.
 
 Example:
 
@@ -137,8 +141,9 @@ print(result["media_path"])
 
 Install FFmpeg and FFprobe on the local machine before assembling real media.
 The assembler uses FFmpeg H.264/AAC encoding and currently performs hard cuts
-between scenes; transitions, subtitle rendering and detailed sound design are
-future enhancements. Dialogue timing is now handled by the audio adapter contract.
+between scenes. Dialogue subtitles, opening titles and episode-aware end cards
+are now part of the finishing stage. Cross-scene transitions and detailed sound
+design remain future enhancements.
 For a provider that returns one complete episode file, it must also return an
 accurate ordered `scene_timeline` in its result metadata; the worker refuses to
 guess scene durations or assume equal-length scenes. The supervisor now
@@ -171,7 +176,7 @@ must be evaluated by creative QC.
 
 ## Safety and workflow boundaries
 
-- Only human-reviewed scripts can enter the generation queue.
+- Only human-reviewed scripts or scripts carrying the explicit opt-in autonomous approval flag can enter the generation queue. The database never labels autonomous scripts as human-reviewed.
 - The pipeline still allows only one episode per series to generate or await QC.
 - The final assembled MP4 enters technical verification and then the existing
   multimodal QC gate.
