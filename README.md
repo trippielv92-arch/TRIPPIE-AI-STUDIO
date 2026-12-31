@@ -111,7 +111,7 @@ connect social accounts, or publish. See
 ## Implemented autonomous departments
 
 - **Intelligent QC:** samples actual video frames and audio, compares them with the approved episode script, validates evidence, and sends rejected episodes back for corrections.
-- **Marketing Agent:** generates validated YouTube, TikTok, Instagram and Facebook metadata, hooks, teasers, thumbnail briefs and alt text after QC approval.
+- **Marketing Agent:** generates validated YouTube, TikTok, Instagram and Facebook metadata, hooks, teasers and alt text after QC approval; it also renders four real platform-sized JPEG thumbnails from the approved episode video before releasing the package to distribution.
 - **Distribution Agent:** maintains independent platform jobs, uses official API adapters, tracks asynchronous publishing and records success only after platform confirmation.
 - **Analytics Agent:** collects supported YouTube, TikTok, Instagram and Facebook metrics when the required OAuth scopes are available; stores measured snapshots and generates evidence-based reports.
 - **Communications/Report Agent:** creates owner reports, a local notification inbox and desktop/email/webhook delivery options.

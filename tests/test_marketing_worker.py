@@ -8,7 +8,9 @@ from unittest.mock import patch
 
 from studio.db import connect, init_db
 from studio.marketing_worker import _parse_package, generate_marketing_package
+from studio.thumbnail_renderer import ThumbnailRenderError
 from studio.production_pipeline import (
+    get_episode_pipeline,
     record_qc_result,
     start_episode_generation,
     submit_video_for_qc,
@@ -154,12 +156,40 @@ class MarketingWorkerTests(unittest.TestCase):
                 "checks": [{"criterion": "Visual and audio", "status": "pass", "evidence": "Samples passed."}],
                 "issues": [],
             })
-            result = generate_marketing_package(
-                db_path, episode["id"],
-                generator=lambda **kwargs: valid_package(),
+            with patch(
+                "studio.marketing_worker.render_episode_thumbnails",
+                side_effect=ThumbnailRenderError("drawtext unavailable"),
+            ):
+                with self.assertRaises(ThumbnailRenderError):
+                    generate_marketing_package(
+                        db_path, episode["id"],
+                        generator=lambda **kwargs: valid_package(),
+                    )
+            self.assertEqual(
+                get_episode_pipeline(db_path, episode["id"])["state"],
+                "marketing_pending",
             )
+            with patch(
+                "studio.marketing_worker.render_episode_thumbnails",
+                return_value={
+                    "status": "generated",
+                    "assets": {
+                        "youtube": {
+                            "path": "artifacts/marketing/episode_1/youtube_thumbnail.jpg",
+                            "width": 1280, "height": 720, "format": "jpeg",
+                        },
+                    },
+                },
+            ) as render_thumbnails:
+                result = generate_marketing_package(
+                    db_path, episode["id"],
+                    generator=lambda **kwargs: valid_package(),
+                )
             self.assertEqual(result["pipeline"]["state"], "distribution_pending")
             self.assertTrue(result["package"]["qc_approved"])
+            self.assertEqual(result["package"]["thumbnail_render_status"], "generated")
+            self.assertIn("youtube", result["package"]["thumbnail_assets"])
+            render_thumbnails.assert_called_once()
 
 
 if __name__ == "__main__":

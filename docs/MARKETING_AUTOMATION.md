@@ -7,15 +7,18 @@ configured Gemini text model to create a platform-specific campaign package.
 The package contains:
 - campaign angle, target audience and conservative content rating;
 - spoiler-safe hook and teaser;
-- thumbnail concept and accessible alt text (a concept, not a generated image);
+- thumbnail concept and accessible alt text;
+- four actual JPEG thumbnail assets rendered from the QC-approved episode video frame (YouTube/Facebook 16:9 and TikTok/Instagram 9:16);
 - YouTube title, description, tags and hashtags;
 - TikTok, Instagram and Facebook captions and hashtags;
 - disclosure and platform-specific posting notes.
 
-The worker validates required fields, hashtag syntax and platform text limits
-before saving the package. Successful packaging moves the episode from
-`marketing_pending` to `distribution_pending`. It does not publish or claim
-that a thumbnail image has been generated.
+The worker validates required fields, hashtag syntax and platform text limits,
+then renders and verifies all four thumbnail files before saving the package.
+If thumbnail rendering fails, the episode remains in `marketing_pending` and
+cannot enter the distribution queue. Successful packaging moves the episode
+to `distribution_pending`. Thumbnail files are prepared locally; platform
+upload of custom thumbnails remains a publishing-adapter follow-up.
 
 ## Use
 
