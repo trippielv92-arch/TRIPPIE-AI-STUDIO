@@ -16,7 +16,7 @@ from .series_manager import (
     get_story,
     list_episodes,
     list_stories,
-    set_episode_status,
+    approve_episode_autonomously,
 )
 from .video_providers import UnconfiguredVideoProvider, get_video_provider
 
@@ -195,17 +195,19 @@ def run_once(
                 )
                 if not generated.get("script_path") or not Path(generated["script_path"]).is_file():
                     raise RuntimeError("Episode writer did not produce a verifiable script file.")
-                # Only scripts produced and structurally validated by this
-                # explicit autonomous mode are auto-marked as reviewed.
-                set_episode_status(
-                    db_path, episode["id"], "script_ready", human_reviewed=True
+                # Record a distinct autonomous approval. Never set the
+                # human_reviewed flag for work that a person did not review.
+                approve_episode_autonomously(
+                    db_path,
+                    episode["id"],
+                    "Opt-in autonomous mode; episode writer structural validation passed.",
                 )
                 script_generated = True
                 episode = next(
                     item for item in list_episodes(db_path, story["id"])
                     if item["id"] == episode["id"]
                 )
-            elif not episode.get("human_reviewed"):
+            elif not episode.get("human_reviewed") and not episode.get("autonomous_approved"):
                 return {
                     "status": "waiting_for_review",
                     "story_id": story["id"],
