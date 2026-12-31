@@ -1,5 +1,6 @@
 """Tests for the background worker supervisor."""
 
+import signal
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,14 @@ from unittest.mock import patch
 
 from studio.db import connect, init_db
 from studio.production_pipeline import init_pipeline_schema
-from studio.worker_service import init_supervisor_schema, run_cycle
+from studio.worker_service import (
+    WorkerAlreadyRunning,
+    WorkerProcessLock,
+    init_supervisor_schema,
+    run_cycle,
+    serve,
+    worker_lock_path,
+)
 
 
 class WorkerServiceTests(unittest.TestCase):
@@ -122,6 +130,52 @@ class WorkerServiceTests(unittest.TestCase):
             )
         self.assertEqual(results["autonomous_production"]["status"], "queued")
         autonomous.assert_called_once()
+
+    def test_process_lock_prevents_duplicate_supervisors_and_releases(self):
+        lock_path = worker_lock_path(self.db_path)
+        with WorkerProcessLock(lock_path):
+            with self.assertRaises(WorkerAlreadyRunning):
+                with WorkerProcessLock(lock_path):
+                    self.fail("A second supervisor must not acquire the same lock.")
+        with WorkerProcessLock(lock_path):
+            pass
+
+    def test_supervisor_recovers_after_cycle_exception_and_stops_gracefully(self):
+        handlers = {}
+        sleep_calls = {"count": 0}
+
+        def register_signal(signum, handler):
+            handlers[signum] = handler
+
+        def fake_sleep(_seconds):
+            sleep_calls["count"] += 1
+            if sleep_calls["count"] == 6:
+                handlers[signal.SIGTERM](None, None)
+
+        with patch(
+            "studio.worker_service.signal.signal",
+            side_effect=register_signal,
+        ), patch(
+            "studio.worker_service.time.sleep",
+            side_effect=fake_sleep,
+        ), patch(
+            "studio.worker_service.run_cycle",
+            side_effect=[RuntimeError("temporary database issue"), {"status": "ok"}],
+        ) as cycle:
+            serve(self.db_path, poll_seconds=5)
+
+        self.assertEqual(cycle.call_count, 2)
+        with connect(self.db_path) as db:
+            checkpoint = db.execute(
+                "SELECT last_status, last_error FROM worker_checkpoints WHERE worker_name='supervisor_cycle'"
+            ).fetchone()
+        self.assertEqual(checkpoint["last_status"], "error")
+        self.assertIn("temporary database issue", checkpoint["last_error"])
+
+    def test_serve_refuses_to_start_when_another_process_owns_lock(self):
+        with WorkerProcessLock(worker_lock_path(self.db_path)):
+            with self.assertRaises(WorkerAlreadyRunning):
+                serve(self.db_path, poll_seconds=5)
 
     def test_supervisor_schema_is_idempotent(self):
         init_supervisor_schema(self.db_path)
