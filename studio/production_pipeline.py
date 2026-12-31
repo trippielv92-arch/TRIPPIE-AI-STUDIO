@@ -10,6 +10,7 @@ import json
 from contextlib import closing
 
 from .db import connect
+from .media_verifier import verify_incoming_video
 
 PIPELINE_STATES = {
     "ready",
@@ -230,27 +231,12 @@ def start_episode_generation(db_path, episode_id, generation_prompt):
     return get_episode_pipeline(db_path, episode_id)
 
 
-def submit_video_for_qc(
-    db_path,
-    episode_id,
-    media_path,
-    technical_metadata,
-):
-    """Submit a real, technically verified media artifact for creative QC."""
+def submit_video_for_qc(db_path, episode_id, media_path, media_root):
+    """Verify the incoming MP4 with ffprobe before handing it to creative QC."""
     path = str(media_path or "").strip()
     if not path:
-        raise ValueError("A verified media path is required.")
-    if not isinstance(technical_metadata, dict):
-        raise ValueError("Technical verification metadata is required.")
-    required = {"duration", "width", "height", "video_codec"}
-    if not required.issubset(technical_metadata):
-        raise ValueError("Technical verification metadata is incomplete.")
-    if (
-        float(technical_metadata.get("duration", 0)) <= 0
-        or int(technical_metadata.get("width", 0)) <= 0
-        or int(technical_metadata.get("height", 0)) <= 0
-    ):
-        raise ValueError("Technical verification did not confirm a valid video.")
+        raise ValueError("A media path is required.")
+    technical_metadata = verify_incoming_video(path, media_root)
 
     init_pipeline_schema(db_path)
     with closing(connect(db_path)) as db:
