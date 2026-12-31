@@ -76,8 +76,14 @@ def run_once(
             "message": "Autonomous production is off. Set TRIPPIE_AUTONOMOUS_PRODUCTION=1 to opt in.",
         }
 
-    video_name = str(video_provider_name or env.get("TRIPPIE_VIDEO_PROVIDER", "")).strip()
-    audio_name = str(audio_provider_name or env.get("TRIPPIE_AUDIO_PROVIDER", "")).strip()
+    video_name = str(
+        env.get("TRIPPIE_VIDEO_PROVIDER", "")
+        if video_provider_name is None else video_provider_name
+    ).strip()
+    audio_name = str(
+        env.get("TRIPPIE_AUDIO_PROVIDER", "")
+        if audio_provider_name is None else audio_provider_name
+    ).strip()
     ready, reason = _provider_ready(video_name, audio_name)
     if not ready:
         return {"status": "blocked", "message": reason}
