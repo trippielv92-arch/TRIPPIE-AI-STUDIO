@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Reports & Notifications · TRIPPIE AI STUDIO{% endblock %}
+{% block heading %}Reports & notifications{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <span class="eyebrow">OWNER COMMUNICATIONS</span>
+  <h1>Studio reports and alerts</h1>
+  <p>Production previews, QC outcomes, distribution confirmations and measured platform performance.</p>
+</div>
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><span class="eyebrow">REPORT ARCHIVE</span><h2>Owner reports</h2></div></div>
+    {% if reports %}
+      {% for report in reports %}
+        <div class="activity-line">
+          <span class="activity-dot"></span>
+          <div class="grow">
+            <strong><a href="{{ url_for('main.owner_report_detail', report_id=report.id) }}">{{ report.title }}</a></strong>
+            <small>{{ report.report_type }} · {{ report.report_date }} · {{ report.created_at }}</small>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty">No owner reports have been generated yet. The Report Agent will add them here.</div>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <div class="panel-head"><div><span class="eyebrow">NOTIFICATION INBOX</span><h2>Unread notifications</h2></div></div>
+    {% if notifications %}
+      {% for item in notifications %}
+        <div class="activity-line">
+          <span class="activity-dot"></span>
+          <div class="grow">
+            <strong>{{ item.subject }}</strong>
+            <small>{{ item.channel }} · {{ item.status }} · {{ item.created_at }}</small>
+            <p>{{ item.body }}</p>
+            <form method="post" action="{{ url_for('main.read_owner_notification', notification_id=item.id) }}">
+              <button class="button small" type="submit">Mark as read</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty">You're up to date. New report alerts will appear here.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
