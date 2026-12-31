@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ story.title }} · Creative Studio{% endblock %}
+{% block heading %}Series workspace{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <span class="eyebrow">{{ story.story_code }} · {{ story.category }}</span>
+  <h1>{{ story.title }}</h1>
+  <p>{{ story.planned_episode_count }} planned episodes · {{ story.target_audience or 'Audience not specified' }} · {{ story.format }}</p>
+  <p><a href="{{ url_for('main.creative') }}">← Back to series library</a></p>
+</div>
+<div class="two-col">
+  <section class="panel">
+    <h2>Series bible</h2>
+    {% if bible_text %}<details><summary>View generated bible</summary><pre class="document-preview">{{ bible_text }}</pre></details>{% else %}<div class="empty">The series bible is not available yet.</div>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Episode roadmap</h2>
+    {% if roadmap_text %}<details><summary>View complete roadmap</summary><pre class="document-preview">{{ roadmap_text }}</pre></details>{% else %}<div class="empty">The episode roadmap is not available yet.</div>{% endif %}
+  </section>
+</div>
+<section class="panel queue-panel">
+  <div class="panel-head"><div><span class="eyebrow">CANON DOCUMENT</span><h2>Master story</h2></div>
+  {% if story.master_story_reviewed %}<span class="status approved">Human reviewed</span>{% elif story.master_story_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Not generated</span>{% endif %}
+  </div>
+  {% if not story.master_story_path %}
+    <p class="tiny-note">The master story combines the series bible and full roadmap into a consistent story canon, including character appearance and voice profiles, world rules, locations and the complete series ending.</p>
+    <form method="post" action="{{ url_for('main.generate_creative_master', story_id=story.id) }}"><button class="button primary" type="submit">Generate master story</button></form>
+  {% else %}
+    <form method="post" action="{{ url_for('main.save_creative_master', story_id=story.id) }}">
+      <label>Edit master story (Markdown)</label>
+      <textarea name="master_story" rows="22" maxlength="250000" required>{{ master_text }}</textarea>
+      <button class="button" type="submit">Save master story edits</button>
+    </form>
+    <form method="post" action="{{ url_for('main.review_creative_master', story_id=story.id) }}">
+      <button class="button primary" type="submit">I have reviewed this master story</button>
+    </form>
+    {% if not story.master_story_reviewed %}<div class="notice warning"><strong>Episode scripting is locked</strong><p>Read and edit the master story, save any changes, then explicitly mark it as reviewed. Editing resets this review gate.</p></div>{% endif %}
+  {% endif %}
+</section>
+<section class="panel queue-panel">
+  <div class="panel-head"><div><span class="eyebrow">SCRIPT DEVELOPMENT</span><h2>Episode-by-episode scripts</h2></div><span class="local-pill">Sequential creative workflow</span></div>
+  {% if not story.master_story_reviewed %}<div class="notice warning"><strong>Master story review required</strong><p>Episode script generation becomes available after the master story is reviewed.</p></div>{% endif %}
+  {% if episodes %}
+    {% for episode in episodes %}
+      <div class="proposal">
+        <div class="proposal-top"><div><h3>Episode {{ episode.episode_number }} — {{ episode.title }}</h3><p>{{ episode.summary }}</p></div>
+          {% if episode.human_reviewed %}<span class="status approved">Reviewed</span>{% elif episode.script_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Planned</span>{% endif %}
+        </div>
+        {% if episode.script_path %}
+          <form method="post" action="{{ url_for('main.save_creative_episode', story_id=story.id, episode_id=episode.id) }}">
+            <label>Edit episode script (Markdown)</label>
+            <textarea name="script" rows="16" maxlength="250000" required>{% if episode.script_path == '' %}{% else %}{% for line in [] %}{% endfor %}{% endif %}{% endfor %}</textarea>
+          </form>
+        {% else %}
+          <p class="tiny-note">No script generated yet.</p>
+          <form method="post" action="{{ url_for('main.generate_creative_episode', story_id=story.id, episode_id=episode.id) }}">
+            <button class="button primary" type="submit" {% if not story.master_story_reviewed %}disabled{% endif %}>Generate this episode script</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}<div class="empty">No episode roadmap entries were registered.</div>{% endif %}
+  <div class="notice warning"><strong>Human review is not video approval</strong><p>Scripts marked reviewed remain creative documents only. No video is generated, queued, approved or published from this screen.</p></div>
+</section>
+{% endblock %}
