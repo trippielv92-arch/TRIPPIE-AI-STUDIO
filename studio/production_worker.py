@@ -52,7 +52,7 @@ def parse_episode_scenes(script_text):
     """Extract structured scene direction and dialogue from reviewed Markdown."""
     if not isinstance(script_text, str) or not script_text.strip():
         raise ValueError("A non-empty reviewed script is required.")
-    matches = list(re.finditer(r"(?m)^## Scene (\\d+) — (.+?)\\s*$", script_text))
+    matches = list(re.finditer(r"(?m)^## Scene (\d+) — (.+?)\s*$", script_text))
     if len(matches) < 4:
         raise ValueError("The reviewed script must contain at least four numbered scenes.")
     scenes = []
@@ -63,11 +63,11 @@ def parse_episode_scenes(script_text):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(script_text)
         block = script_text[match.end():end]
         def field(label):
-            found = re.search(rf"(?m)^\\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$", block)
+            found = re.search(rf"(?m)^\*\*{re.escape(label)}:\*\*\s*(.+?)\s*$", block)
             return found.group(1).strip() if found else ""
         dialogue = []
         for line in block.splitlines():
-            spoken = re.match(r"^\\*\\*(.+?)\\*\\* \\((.*?)\\):\\s*(.+)$", line.strip())
+            spoken = re.match(r"^\*\*(.+?)\*\* \((.*?)\):\s*(.+)$", line.strip())
             if spoken:
                 dialogue.append({
                     "character": spoken.group(1).strip(),
@@ -112,12 +112,12 @@ def parse_character_voice_profiles(master_story_text):
     if not isinstance(master_story_text, str) or not master_story_text.strip():
         raise ValueError("Reviewed master-story canon is required.")
     section = re.search(
-        r"(?ms)^## Character Canon\\s*(.*?)(?=^## |\\Z)",
+        r"(?ms)^## Character Canon\s*(.*?)(?=^## |\Z)",
         master_story_text,
     )
     if not section:
         raise ValueError("Master story is missing its Character Canon section.")
-    headings = list(re.finditer(r"(?m)^### (.+?)\\s*$", section.group(1)))
+    headings = list(re.finditer(r"(?m)^### (.+?)\s*$", section.group(1)))
     profiles = {}
     content = section.group(1)
     for index, heading in enumerate(headings):
@@ -126,7 +126,7 @@ def parse_character_voice_profiles(master_story_text):
         name = heading.group(1).strip()
         def detail(label):
             match = re.search(
-                rf"(?m)^- \\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$",
+                rf"(?m)^- \*\*{re.escape(label)}:\*\*\s*(.+?)\s*$",
                 block,
             )
             return match.group(1).strip() if match else ""
@@ -185,16 +185,16 @@ def build_generation_prompt(base_prompt, script_text, episode):
     if not isinstance(base_prompt, str) or not base_prompt.strip():
         raise ValueError("A generation prompt is required.")
     return (
-        f"{base_prompt.strip()}\\n\\n"
-        "PRODUCTION RULES:\\n"
-        "- Follow the approved script in scene order.\\n"
-        "- Preserve established character appearance, clothing and locations.\\n"
-        "- Render expressive, believable character performances and mouth movements.\\n"
+        f"{base_prompt.strip()}\n\n"
+        "PRODUCTION RULES:\n"
+        "- Follow the approved script in scene order.\n"
+        "- Preserve established character appearance, clothing and locations.\n"
+        "- Render expressive, believable character performances and mouth movements.\n"
         "- Do not generate spoken dialogue, lyrics or an external narrator; the studio "
-        "will synthesize the approved character lines separately and mix them into the episode.\\n"
-        "- Preserve the written cliffhanger and continuity.\\n"
-        "- Do not invent a different ending or omit scenes.\\n\\n"
-        f"APPROVED EPISODE SCRIPT:\\n{script_text.strip()}\\n"
+        "will synthesize the approved character lines separately and mix them into the episode.\n"
+        "- Preserve the written cliffhanger and continuity.\n"
+        "- Do not invent a different ending or omit scenes.\n\n"
+        f"APPROVED EPISODE SCRIPT:\n{script_text.strip()}\n"
     )
 
 
@@ -427,7 +427,7 @@ def main():
             audio_provider_name=args.audio_provider,
         ))
     except Exception as exc:
-        parser.exit(1, f"Generation worker failed: {type(exc).__name__}: {exc}\\n")
+        parser.exit(1, f"Generation worker failed: {type(exc).__name__}: {exc}\n")
 
 
 if __name__ == "__main__":
