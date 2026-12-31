@@ -113,7 +113,13 @@ def assemble_dialogue_audio(
     supplied_output = Path(output_path)
     if supplied_output.is_absolute() or ".." in supplied_output.parts:
         raise AudioAssemblyError("Output path must be relative to media/.")
-    destination = (root / supplied_output).resolve()
+    output_candidate = root / supplied_output
+    current = root
+    for part in supplied_output.parts:
+        current = current / part
+        if current.is_symlink():
+            raise AudioAssemblyError("Symbolic links are not accepted for audio output.")
+    destination = output_candidate.resolve()
     try:
         destination.relative_to(incoming)
     except ValueError as exc:
