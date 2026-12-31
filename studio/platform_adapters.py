@@ -215,9 +215,9 @@ def poll_tiktok_publish(publish_id):
 def _youtube_access_token():
     access = get_secret("youtube", "access_token")
     refresh = get_secret("youtube", "refresh_token")
-    if access:
-        return access
     if not refresh:
+        if access:
+            return access
         raise PlatformNotConfigured("YouTube OAuth access/refresh token is not configured.")
     client_id = _require("youtube", "client_id")
     client_secret = _require("youtube", "client_secret")
