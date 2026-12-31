@@ -7,6 +7,7 @@ from studio.cinematic_assembler import (
     PRESETS,
     validate_manifest,
     _safe_media_file,
+    THEMES,
 )
 
 
@@ -41,6 +42,24 @@ class CinematicManifestTests(unittest.TestCase):
             with self.subTest(patch=patch):
                 with self.assertRaises(CinematicAssemblyError):
                     validate_manifest({**base, **patch})
+
+    def test_supported_cinematic_themes_are_available(self):
+        self.assertIn("cinematic_drama", THEMES)
+        self.assertIn("bright_animation", THEMES)
+        self.assertIn("fantasy", THEMES)
+        for theme in THEMES:
+            result = validate_manifest({
+                "theme": theme,
+                "scenes": [{"video": "incoming/scene.mp4"}],
+            })
+            self.assertEqual(result["theme"], theme)
+
+    def test_unknown_theme_is_rejected(self):
+        with self.assertRaises(CinematicAssemblyError):
+            validate_manifest({
+                "theme": "arbitrary-filter-injection",
+                "scenes": [{"video": "incoming/scene.mp4"}],
+            })
 
     def test_scene_requires_video_path(self):
         with self.assertRaises(CinematicAssemblyError):

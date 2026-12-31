@@ -5,6 +5,7 @@ the studio never treats a prompt, task ID, or provider response as proof that
 media was generated.
 """
 from dataclasses import dataclass, field
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -62,6 +63,7 @@ class UnconfiguredVideoProvider:
 _PROVIDERS: dict[str, VideoProvider] = {
     "unconfigured": UnconfiguredVideoProvider(),
 }
+_ENTRYPOINTS_LOADED = False
 
 
 def register_video_provider(provider: VideoProvider, *, replace: bool = False) -> None:
@@ -76,8 +78,33 @@ def register_video_provider(provider: VideoProvider, *, replace: bool = False) -
     _PROVIDERS[name] = provider
 
 
+def load_installed_video_providers() -> tuple[str, ...]:
+    """Load optional installed adapters from the documented Python entry-point group."""
+    global _ENTRYPOINTS_LOADED
+    if _ENTRYPOINTS_LOADED:
+        return tuple(sorted(_PROVIDERS))
+    discovered = entry_points()
+    selected = (
+        discovered.select(group="trippie_ai_studio.video_providers")
+        if hasattr(discovered, "select") else
+        discovered.get("trippie_ai_studio.video_providers", [])
+    )
+    for entry in selected:
+        try:
+            candidate = entry.load()
+            instance = candidate() if callable(candidate) and not hasattr(candidate, "generate") else candidate
+            register_video_provider(instance, replace=True)
+        except Exception as exc:
+            raise VideoProviderError(
+                f"Could not load video provider entry point '{entry.name}': {exc}"
+            ) from exc
+    _ENTRYPOINTS_LOADED = True
+    return tuple(sorted(_PROVIDERS))
+
+
 def get_video_provider(name: str | None = None) -> VideoProvider:
     """Return a registered provider; unconfigured is the safe default."""
+    load_installed_video_providers()
     key = str(name or "unconfigured").strip().lower()
     try:
         return _PROVIDERS[key]

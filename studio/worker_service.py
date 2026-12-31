@@ -7,6 +7,7 @@ workers whose agent records are already active.
 
 import argparse
 import logging
+import os
 import signal
 import sqlite3
 import time
@@ -118,6 +119,41 @@ def run_cycle(db_path, analytics_interval=86400, report_interval=86400):
         if result.get("status") == "idle":
             break
         results.setdefault("notifications", []).append(result)
+
+    # Thinker owns both resumable series planning and ordinary creative tasks.
+    thinker_agent = _agent(db_path, "thinker")
+    if thinker_agent and thinker_agent["status"] == "active":
+        from .series_worker import run_once as run_series_planning
+        results["series_planning"] = _run_guarded(
+            db_path, "series_planning",
+            lambda: run_series_planning(db_path, thinker_agent["id"]),
+        )
+        from .agent_worker import run_once as run_creative_task
+        results["creative_tasks"] = _run_guarded(
+            db_path, "creative_tasks",
+            lambda: run_creative_task(db_path, thinker_agent["id"]),
+        )
+
+    # Video generation runs only when the owner selects an installed provider.
+    # An active Video Producer with no provider configured remains safely idle.
+    producer_agent = _agent(db_path, "video producer")
+    provider_name = os.environ.get("TRIPPIE_VIDEO_PROVIDER", "").strip()
+    if producer_agent and producer_agent["status"] == "active" and provider_name:
+        from .video_providers import UnconfiguredVideoProvider, get_video_provider
+        selected_provider = get_video_provider(provider_name)
+        if not isinstance(selected_provider, UnconfiguredVideoProvider):
+            with connect(db_path) as db:
+                row = db.execute(
+                    "SELECT 1 FROM episode_pipeline WHERE state='generating' LIMIT 1"
+                ).fetchone()
+            if row:
+                from .production_worker import run_once as run_generation
+                results["generation"] = _run_guarded(
+                    db_path, "video_generation",
+                    lambda: run_generation(
+                        db_path, producer_agent["id"], provider_name
+                    ),
+                )
 
     # Independent QC gate. The active QA/Marketing & QA agent is required.
     qa_agent = _agent(db_path, "quality")

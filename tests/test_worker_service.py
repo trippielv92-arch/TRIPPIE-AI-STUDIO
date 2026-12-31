@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from studio.db import connect, init_db
 from studio.worker_service import init_supervisor_schema, run_cycle
@@ -49,6 +50,34 @@ class WorkerServiceTests(unittest.TestCase):
         with connect(self.db_path) as db:
             reports = db.execute("SELECT COUNT(*) FROM owner_reports").fetchone()[0]
         self.assertEqual(reports, 1)
+
+    @patch("studio.agent_worker.run_once", return_value={"status": "idle"})
+    @patch("studio.series_worker.run_once", return_value={"status": "idle"})
+    def test_supervisor_runs_active_thinker_workers(self, series_worker, creative_worker):
+        results = run_cycle(
+            self.db_path, analytics_interval=86400, report_interval=86400
+        )
+        self.assertIn("series_planning", results)
+        self.assertIn("creative_tasks", results)
+        series_worker.assert_called_once()
+        creative_worker.assert_called_once()
+
+    def test_active_video_producer_waits_until_provider_is_selected(self):
+        with connect(self.db_path) as db:
+            db.execute(
+                "UPDATE agents SET status='active' WHERE name='Video Producer'"
+            )
+            db.commit()
+        with patch.dict("os.environ", {"TRIPPIE_VIDEO_PROVIDER": ""}):
+            results = run_cycle(
+                self.db_path, analytics_interval=86400, report_interval=86400
+            )
+        self.assertNotIn("generation", results)
+        with connect(self.db_path) as db:
+            status = db.execute(
+                "SELECT status FROM agents WHERE name='Video Producer'"
+            ).fetchone()["status"]
+        self.assertEqual(status, "active")
 
     def test_supervisor_schema_is_idempotent(self):
         init_supervisor_schema(self.db_path)

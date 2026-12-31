@@ -32,6 +32,7 @@ A manifest describes the ordered source clips. Paths are relative to the
   "title": "Episode 1 — The First Signal",
   "aspect_ratio": "9:16",
   "fps": 30,
+  "theme": "cinematic_drama",
   "scenes": [
     {"video": "incoming/provider_jobs/episode_1/scene_001.mp4", "label": "Opening"},
     {"video": "incoming/provider_jobs/episode_1/scene_002.mp4", "label": "Reveal"}
@@ -44,6 +45,18 @@ Supported output formats:
 - `9:16` — 1080×1920 vertical video for short-form platforms.
 - `16:9` — 1920×1080 landscape video.
 - `1:1` — 1080×1080 square video.
+
+Curated visual themes (fixed FFmpeg filters, not user-supplied filter expressions):
+- `cinematic_drama` — restrained saturation, contrast and vignette.
+- `bright_animation` — brighter, more saturated animation look.
+- `fantasy` — richer color with a subtle cool/warm balance.
+- `documentary` — restrained natural color.
+- `clean_education` — clear, moderately saturated presentation.
+- `comedy` — brighter, more vivid presentation.
+
+The theme is selected in the scene manifest and applied consistently to each
+scene before joining. These are starter color treatments, not a substitute for
+per-show art direction, character-specific lighting or a professional colorist.
 
 The assembler normalizes scene dimensions, frame rate, pixel format and audio,
 joins clips in manifest order, optionally mixes a background music bed, and
@@ -74,7 +87,9 @@ print(result["media_path"])
 Install FFmpeg and FFprobe on the local machine before assembling real media.
 The assembler uses FFmpeg H.264/AAC encoding and currently performs hard cuts
 between scenes; transitions, subtitle rendering, detailed sound design and
-per-character dialogue timing are future enhancements.
+per-character dialogue timing are future enhancements. The supervisor now
+runs active Thinker series-planning and creative-task workers. It only starts
+Video Producer jobs when a registered provider ID is explicitly selected.
 
 ## Queue and worker
 
@@ -88,9 +103,12 @@ A registered provider can be invoked for one queued episode with:
 python -m studio.production_worker --provider PROVIDER_ID
 ```
 
-The current repository deliberately has no AI provider registered. Until a
-provider adapter is integrated and selected, the worker reports a blocked
-configuration state and does not make an external request. Provider selection,
+A provider adapter can be installed as a Python package entry point in the
+`trippie_ai_studio.video_providers` group. Set the owner-selected adapter ID
+in the local process environment as `TRIPPIE_VIDEO_PROVIDER` for supervisor
+execution. The current repository deliberately has no AI provider registered.
+Until a provider adapter is installed and selected, the worker reports a
+blocked configuration state and does not make an external request. Provider selection,
 credentials, API permissions, licensing, price and output quality must be
 reviewed before integration. This milestone does not synthesize voices or
 guarantee lip-sync, character identity, or scene continuity; those are QC
