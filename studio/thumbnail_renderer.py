@@ -159,7 +159,7 @@ def render_episode_thumbnails(
         lines = textwrap.wrap(hook, width=max_line, max_lines=3, placeholder="…")
         text_file = destination / f".{platform}_headline.txt"
         output = destination / f"{platform}_thumbnail.jpg"
-        text_file.write_text("\\n".join(lines), encoding="utf-8")
+        text_file.write_text("\n".join(lines), encoding="utf-8")
         try:
             _render_one(
                 ffmpeg, source, output, text_file, font,
