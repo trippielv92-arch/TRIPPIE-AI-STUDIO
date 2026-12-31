@@ -120,7 +120,8 @@ def _episode_context(db_path, episode_id):
         raise ValueError("Episode does not exist.")
     item = dict(row)
     root = Path(db_path).resolve().parent.parent
-    path = Path(item["script_path"]).resolve()
+    raw_path = Path(item["script_path"])
+    path = (raw_path if raw_path.is_absolute() else root / raw_path).resolve()
     path.relative_to((root / "artifacts" / "scripts").resolve())
     if not path.is_file():
         raise ValueError("Approved episode script is missing.")
