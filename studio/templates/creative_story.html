@@ -38,7 +38,7 @@
   {% endif %}
 </section>
 <section class="panel queue-panel">
-  <div class="panel-head"><div><span class="eyebrow">SCRIPT DEVELOPMENT</span><h2>Episode-by-episode scripts</h2></div><span class="local-pill">Sequential creative workflow</span></div>
+  <div class="panel-head"><div><span class="eyebrow">SCRIPT DEVELOPMENT</span><h2>Episode-by-episode scripts</h2></div><span class="local-pill">One episode at a time</span></div>
   {% if not story.master_story_reviewed %}<div class="notice warning"><strong>Master story review required</strong><p>Episode script generation becomes available after the master story is reviewed.</p></div>{% endif %}
   {% if episodes %}
     {% for episode in episodes %}
@@ -47,10 +47,16 @@
           {% if episode.human_reviewed %}<span class="status approved">Reviewed</span>{% elif episode.script_path %}<span class="status queued">Review required</span>{% else %}<span class="status idea">Planned</span>{% endif %}
         </div>
         {% if episode.script_path %}
-          <form method="post" action="{{ url_for('main.save_creative_episode', story_id=story.id, episode_id=episode.id) }}">
-            <label>Edit episode script (Markdown)</label>
-            <textarea name="script" rows="16" maxlength="250000" required>{% if episode.script_path == '' %}{% else %}{% for line in [] %}{% endfor %}{% endif %}{% endfor %}</textarea>
-          </form>
+          {% if episode.script_text %}
+            <form method="post" action="{{ url_for('main.save_creative_episode', story_id=story.id, episode_id=episode.id) }}">
+              <label>Edit episode script (Markdown)</label>
+              <textarea name="script" rows="16" maxlength="250000" required>{{ episode.script_text }}</textarea>
+              <button class="button" type="submit">Save script edits</button>
+            </form>
+            <form method="post" action="{{ url_for('main.review_creative_episode', story_id=story.id, episode_id=episode.id) }}">
+              <button class="button primary" type="submit">Mark episode script as reviewed</button>
+            </form>
+          {% else %}<div class="notice warning"><strong>Script file unavailable</strong><p>The stored script path could not be opened. No review can be recorded until the file is restored.</p></div>{% endif %}
         {% else %}
           <p class="tiny-note">No script generated yet.</p>
           <form method="post" action="{{ url_for('main.generate_creative_episode', story_id=story.id, episode_id=episode.id) }}">
