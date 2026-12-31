@@ -68,6 +68,21 @@ class AudioProviderTests(unittest.TestCase):
             with self.assertRaises(AudioProviderError):
                 validate_audio_result(result, root, 1)
 
+    def test_dialogue_timing_is_required_and_validated(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            line = root / "line.wav"
+            line.write_bytes(b"speech")
+            missing = AudioGenerationResult("fake", (line,))
+            with self.assertRaises(AudioProviderError):
+                validate_audio_result(missing, root, 1)
+            invalid = AudioGenerationResult(
+                "fake", (line,),
+                dialogue_timing=({"scene_number": 1, "offset_seconds": -1},),
+            )
+            with self.assertRaises(AudioProviderError):
+                validate_audio_result(invalid, root, 1)
+
     def test_optional_music_file_is_validated(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
