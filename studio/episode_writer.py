@@ -174,9 +174,21 @@ def _canon_names(master_text, section_heading):
     return set()
 
 
-def generate_episode_script(db_path, story_id, episode_number, output_root="artifacts/scripts"):
-    """Generate one episode at a time and persist script plus continuity."""
+def generate_episode_script(
+    db_path, story_id, episode_number, output_root="artifacts/scripts",
+    project_root=None,
+):
+    """Generate one episode at a time and persist script plus continuity.
+
+    project_root lets background workers resolve stored relative master-story
+    paths independently of the process's current working directory.
+    """
     story = get_story(db_path, story_id)
+    if story and project_root and story.get("master_story_path"):
+        master_path = Path(story["master_story_path"])
+        if not master_path.is_absolute():
+            story = dict(story)
+            story["master_story_path"] = str(Path(project_root) / master_path)
     if not story:
         raise ValueError("Story does not exist.")
     episodes = [
