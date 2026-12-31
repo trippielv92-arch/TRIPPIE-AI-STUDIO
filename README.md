@@ -92,6 +92,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 - No complete scene-to-video production adapter or voice-generation provider is connected.
 - The autonomous episode pipeline is an orchestration foundation; no video/audio generator is connected yet.\n- A Gemini multimodal QC worker now inspects sampled frames and audio against the approved episode script, records evidence and sends rejection corrections back to production.
 - The Marketing Agent prepares platform-specific captions, descriptions, hashtags, thumbnail briefs and teasers only after a passing QC result.
+- The Distribution Agent processes QC-approved marketing packages, tracks each platform separately and records publication only after platform confirmation.
 - The Marketing Agent generates validated YouTube, TikTok, Instagram and Facebook metadata after QC approval; actual publishing integrations are still pending.
 - No platform analytics integration is connected.
 - No automatic creative approval or child-safety certification exists. Automated QC cannot certify child safety.
