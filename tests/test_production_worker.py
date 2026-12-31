@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from studio.production_worker import (
@@ -21,6 +22,7 @@ class ProductionWorkerTests(unittest.TestCase):
         )
         self.assertIn("APPROVED EPISODE SCRIPT", prompt)
         self.assertIn("direct in-scene character dialogue", prompt)
+        self.assertIn("synthesize the approved lines separately", prompt)
         self.assertIn("# Pilot", prompt)
 
     def test_reviewed_script_is_parsed_into_ordered_structured_scenes(self):
@@ -168,6 +170,17 @@ class ProductionWorkerTests(unittest.TestCase):
             outside.write_text("not approved", encoding="utf-8")
             with self.assertRaises(ValueError):
                 _read_approved_script(root, str(outside))
+
+    def test_audio_provider_is_required_before_video_generation_is_called(self):
+        video_provider = Mock()
+        video_provider.name = "fake-video"
+
+        with patch.dict("os.environ", {"TRIPPIE_AUDIO_PROVIDER": ""}):
+            result = run_once("unused.db", provider=video_provider)
+
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("No dialogue audio provider is configured", result["message"])
+        video_provider.generate.assert_not_called()
 
     def test_default_unconfigured_provider_does_not_change_queue(self):
         result = run_once("data/studio.db")
