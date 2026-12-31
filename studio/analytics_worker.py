@@ -35,7 +35,7 @@ paid promotion, or changes to publishing permissions.
 
 METRIC_FIELDS = (
     "views", "reach", "impressions", "likes", "comments", "shares",
-    "saves", "watch_minutes", "avg_watch_seconds", "followers_gained",
+    "saves", "complete_views", "watch_minutes", "avg_watch_seconds", "followers_gained",
 )
 
 
