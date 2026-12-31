@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from .audio_assembler import assemble_dialogue_audio, dialogue_start_times
+from .audio_assembler import AudioAssemblyError, assemble_dialogue_audio, dialogue_start_times
 from .audio_providers import (
     AudioProviderNotConfigured,
     AudioGenerationRequest,
@@ -190,8 +190,10 @@ def build_generation_prompt(base_prompt, script_text, episode):
         "- Follow the approved script in scene order.\n"
         "- Preserve established character appearance, clothing and locations.\n"
         "- Render expressive, believable character performances and mouth movements.\n"
-        "- Do not generate spoken dialogue, lyrics or an external narrator; the studio "
-        "will synthesize the approved character lines separately and mix them into the episode.\n"
+        "- The finished episode must contain direct in-scene character dialogue spoken "
+        "by the on-screen characters. The studio will synthesize the approved lines "
+        "separately and mix them into the episode; do not generate duplicate speech, "
+        "lyrics or an external narrator.\n"
         "- Preserve the written cliffhanger and continuity.\n"
         "- Do not invent a different ending or omit scenes.\n\n"
         f"APPROVED EPISODE SCRIPT:\n{script_text.strip()}\n"
@@ -207,10 +209,13 @@ def _validate_scene_timeline(timeline, expected_scene_count):
         raise ValueError("Provider scene_timeline scene numbers must be consecutive and ordered.")
     # Reuse the dialogue timing validator with a harmless in-scene marker to
     # validate each record's start and duration before using provider metadata.
-    dialogue_start_times(
-        timeline,
-        [{"scene_number": number, "offset_seconds": 0.0} for number in numbers],
-    )
+    try:
+        dialogue_start_times(
+            timeline,
+            [{"scene_number": number, "offset_seconds": 0.0} for number in numbers],
+        )
+    except AudioAssemblyError as exc:
+        raise ValueError(f"Provider scene_timeline is invalid: {exc}") from exc
     return timeline
 
 
