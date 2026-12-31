@@ -42,7 +42,7 @@ def parse_episode_scenes(script_text):
     """Extract structured scene direction and dialogue from reviewed Markdown."""
     if not isinstance(script_text, str) or not script_text.strip():
         raise ValueError("A non-empty reviewed script is required.")
-    matches = list(re.finditer(r"(?m)^## Scene (\\d+) — (.+?)\\s*$", script_text))
+    matches = list(re.finditer(r"(?m)^## Scene (\d+) — (.+?)\s*$", script_text))
     if len(matches) < 4:
         raise ValueError("The reviewed script must contain at least four numbered scenes.")
     scenes = []
@@ -53,11 +53,11 @@ def parse_episode_scenes(script_text):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(script_text)
         block = script_text[match.end():end]
         def field(label):
-            found = re.search(rf"(?m)^\\*\\*{re.escape(label)}:\\*\\*\\s*(.+?)\\s*$", block)
+            found = re.search(rf"(?m)^\*\*{re.escape(label)}:\*\*\s*(.+?)\s*$", block)
             return found.group(1).strip() if found else ""
         dialogue = []
         for line in block.splitlines():
-            spoken = re.match(r"^\\*\\*(.+?)\\*\\* \\((.*?)\\):\\s*(.+)$", line.strip())
+            spoken = re.match(r"^\*\*(.+?)\*\* \((.*?)\):\s*(.+)$", line.strip())
             if spoken:
                 dialogue.append({
                     "character": spoken.group(1).strip(),
