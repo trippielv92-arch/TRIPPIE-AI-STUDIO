@@ -97,7 +97,7 @@ for states, function contracts, retry behaviour and remaining integrations.
 
 ## Still to connect or build
 
-- Provider-neutral video and audio generation contracts, structured scene/dialogue hand-off, character voice-profile extraction, scene-timed dialogue audio mixing, reviewed-episode production queue, six cinematic visual themes and FFmpeg scene assembly are implemented. Real AI video/audio provider adapters are still not connected; no AI footage or voice generation is claimed.
+- The Video Producer now requires both an explicitly selected video adapter and audio adapter. It generates scene/episode footage, requests canon-bound dialogue audio, validates each dialogue file and timing record, mixes the dialogue into a separate final MP4, and submits that mixed file for technical verification and QC. No real provider is registered by default, so no AI footage or voice generation is claimed until adapters are installed and selected.
 - Social developer apps, OAuth authorization, platform scopes and account credentials have not been connected. Credentials are entered locally through the OS keyring CLI.
 - Instagram and Facebook URL-pull publishing require publicly reachable HTTPS media hosting; this local-only project does not expose local files to the internet.
 - TikTok Direct Post requires per-post platform consent and app approval. This is a platform authorization requirement, not a creative re-review.
@@ -191,6 +191,6 @@ Before hosting, implement authentication, CSRF protection, backup/recovery, audi
 ## Next milestones
 
 1. Select and connect one free-first universal video/audio generation provider after comparing quality, licensing, API access and cost.
-2. Build the cinematic scene assembly pipeline and connect its output to the existing QC → Marketing → Distribution → Analytics → Reporting workflow.
+2. Complete cinematic finishing (transitions, subtitles, opening/end cards and sound design), then validate the full script-to-QC pipeline with real provider outputs.
 3. Complete platform OAuth app review, account authorization and public media hosting where required.
 4. Start the background supervisor as a user-level system service after local testing and security hardening.
