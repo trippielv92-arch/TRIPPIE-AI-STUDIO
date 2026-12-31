@@ -23,6 +23,7 @@ class VideoGenerationRequest:
     episode_id: int
     prompt: str
     output_dir: Path
+    scenes: tuple[dict, ...] = ()
     aspect_ratio: str = "9:16"
     duration_seconds: int | None = None
     reference_images: tuple[Path, ...] = ()
