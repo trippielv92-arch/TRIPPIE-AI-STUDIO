@@ -22,7 +22,7 @@ class ProductionWorkerTests(unittest.TestCase):
         self.assertIn("# Pilot", prompt)
 
     def test_reviewed_script_is_parsed_into_ordered_structured_scenes(self):
-        script = "\\n".join([
+        script = "\n".join([
             "## Scene 1 — Kitchen",
             "**Time:** Morning",
             "**Visual:** A bright kitchen with a window.",
@@ -67,9 +67,9 @@ class ProductionWorkerTests(unittest.TestCase):
     def test_scene_parser_rejects_missing_or_out_of_order_scenes(self):
         with self.assertRaises(ValueError):
             parse_episode_scenes("## Scene 1 — Only scene")
-        script = "\\n".join(
-            f"## Scene {number} — Location\\n**Time:** Day\\n"
-            "**Visual:** Visible action.\\n**Action:** A person moves.\\n"
+        script = "\n".join(
+            f"## Scene {number} — Location\n**Time:** Day\n"
+            "**Visual:** Visible action.\n**Action:** A person moves.\n"
             "**Person** (Calm): Hello."
             for number in (1, 2, 4, 5)
         )
