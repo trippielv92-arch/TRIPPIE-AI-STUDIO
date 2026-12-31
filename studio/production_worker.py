@@ -13,6 +13,7 @@ from .production_pipeline import submit_video_for_qc
 from .video_providers import (
     ProviderNotConfigured,
     VideoGenerationRequest,
+    UnconfiguredVideoProvider,
     get_video_provider,
     validate_generation_result,
 )
@@ -76,6 +77,11 @@ def run_once(db_path="data/studio.db", agent_id=None, provider_name=None, provid
         selected_provider = provider or get_video_provider(provider_name)
     except ProviderNotConfigured as exc:
         return {"status": "blocked", "message": str(exc)}
+    if isinstance(selected_provider, UnconfiguredVideoProvider):
+        return {
+            "status": "blocked",
+            "message": "No video-generation provider is configured. Register and select a provider adapter first.",
+        }
 
     with connect(db_path) as db:
         if agent_id is None:
