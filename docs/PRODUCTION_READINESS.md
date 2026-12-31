@@ -22,13 +22,14 @@ The preflight checks:
 
 ## Important current limitation
 
-The provider-neutral video/audio interfaces and audio mixer are not proof of
-an operational generation pipeline. The current production worker invokes the
-video adapter, but it does not yet execute the audio adapter and pass generated
-dialogue through the audio mixer. The preflight therefore reports end-to-end
-dialogue execution as blocked until that integration is implemented and tested.
+The production worker now invokes the selected audio adapter, validates one
+clip and timing record per approved dialogue line, checks scene-relative timing,
+mixes dialogue and optional music into a separate final MP4, and submits that
+mixed file to technical verification and QC. Both video and audio providers
+must be registered and selected. The preflight does not contact either provider
+or verify provider billing, licensing, or output quality.
 
 A passing preflight is necessary but not sufficient: a real episode must still
 be generated, technically verified, inspected by creative QC, and reviewed
-for character continuity and dialogue synchronization. Social account setup
+for character continuity, voice consistency and dialogue synchronization. Social account setup
 is intentionally outside this preflight and remains a later milestone.

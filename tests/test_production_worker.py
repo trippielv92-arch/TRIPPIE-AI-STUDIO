@@ -1,9 +1,11 @@
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from studio.production_worker import (
     _read_approved_script,
+    _validate_scene_timeline,
     build_audio_generation_request,
     build_generation_prompt,
     parse_character_voice_profiles,
@@ -21,6 +23,7 @@ class ProductionWorkerTests(unittest.TestCase):
         )
         self.assertIn("APPROVED EPISODE SCRIPT", prompt)
         self.assertIn("direct in-scene character dialogue", prompt)
+        self.assertIn("synthesize the approved lines separately", prompt)
         self.assertIn("# Pilot", prompt)
 
     def test_reviewed_script_is_parsed_into_ordered_structured_scenes(self):
@@ -168,6 +171,37 @@ class ProductionWorkerTests(unittest.TestCase):
             outside.write_text("not approved", encoding="utf-8")
             with self.assertRaises(ValueError):
                 _read_approved_script(root, str(outside))
+
+    def test_complete_episode_timeline_must_cover_every_scene_in_order(self):
+        timeline = [
+            {"scene_number": 1, "start_seconds": 0.0, "duration_seconds": 5.0},
+            {"scene_number": 2, "start_seconds": 5.0, "duration_seconds": 4.0},
+        ]
+        self.assertEqual(_validate_scene_timeline(timeline, 2), timeline)
+        with self.assertRaises(ValueError):
+            _validate_scene_timeline([timeline[0], {
+                "scene_number": 3, "start_seconds": 5.0, "duration_seconds": 4.0,
+            }], 2)
+        with self.assertRaises(ValueError):
+            _validate_scene_timeline(timeline[:1], 2)
+
+    def test_complete_episode_timeline_rejects_invalid_durations(self):
+        with self.assertRaises(ValueError):
+            _validate_scene_timeline(
+                [{"scene_number": 1, "start_seconds": 0.0, "duration_seconds": 0.0}],
+                1,
+            )
+
+    def test_audio_provider_is_required_before_video_generation_is_called(self):
+        video_provider = Mock()
+        video_provider.name = "fake-video"
+
+        with patch.dict("os.environ", {"TRIPPIE_AUDIO_PROVIDER": ""}):
+            result = run_once("unused.db", provider=video_provider)
+
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("No dialogue audio provider is configured", result["message"])
+        video_provider.generate.assert_not_called()
 
     def test_default_unconfigured_provider_does_not_change_queue(self):
         result = run_once("data/studio.db")

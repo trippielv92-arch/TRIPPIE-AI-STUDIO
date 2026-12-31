@@ -29,7 +29,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(report["ready_for_generation"])
         self.assertEqual(names["Video generation provider"]["status"], "blocked")
         self.assertEqual(names["Dialogue and music provider"]["status"], "blocked")
-        self.assertEqual(names["End-to-end dialogue execution"]["status"], "blocked")
+        self.assertEqual(names["End-to-end dialogue execution"]["status"], "pass")
         self.assertFalse(report["social_accounts_checked"])
 
     def test_report_does_not_activate_paused_agents_or_modify_database(self):

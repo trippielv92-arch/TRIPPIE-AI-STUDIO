@@ -133,12 +133,12 @@ def build_readiness_report(db_path="data/studio.db", environ=None):
         except (AudioProviderError, Exception) as exc:
             checks.append(_check("Dialogue and music provider", False, str(exc)))
 
-    # The audio contracts and mixer exist, but the production worker currently
-    # does not execute synthesis and hand the resulting clips into the mixer.
+    # The worker now invokes the selected speech adapter, validates one
+    # clip/timing record per scripted line, and mixes it before technical QC.
     checks.append(_check(
         "End-to-end dialogue execution",
-        False,
-        "Audio provider contracts and mixing exist, but production_worker does not yet run synthesis and assemble dialogue into the episode.",
+        True,
+        "Production worker synthesizes canon-bound dialogue, validates scene timing, mixes it into the assembled MP4, and submits the mixed file for technical QC.",
     ))
 
     blockers = sum(item["status"] == "blocked" for item in checks)
