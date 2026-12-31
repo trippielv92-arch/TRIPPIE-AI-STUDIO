@@ -120,10 +120,11 @@ class AutonomousProductionTests(unittest.TestCase):
         self.assertEqual(pipeline["state"], "generating")
         with connect(self.db_path) as db:
             episode = db.execute(
-                "SELECT human_reviewed FROM episodes WHERE id=?",
+                "SELECT human_reviewed, autonomous_approved FROM episodes WHERE id=?",
                 (self.episodes[0],),
             ).fetchone()
-        self.assertEqual(episode["human_reviewed"], 1)
+        self.assertEqual(episode["human_reviewed"], 0)
+        self.assertEqual(episode["autonomous_approved"], 1)
 
     def test_next_episode_waits_until_previous_episode_passes_qc(self):
         generated = []
