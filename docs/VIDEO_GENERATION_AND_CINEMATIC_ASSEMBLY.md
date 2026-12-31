@@ -164,9 +164,10 @@ in the local process environment as `TRIPPIE_VIDEO_PROVIDER` and
 Until a provider adapter is installed and selected, the worker reports a
 blocked configuration state and does not make an external request. Provider selection,
 credentials, API permissions, licensing, price and output quality must be
-reviewed before integration. This milestone does not synthesize voices or
-guarantee lip-sync, character identity, or scene continuity; those are QC
-criteria and future provider-specific capabilities.
+reviewed before integration. This integration synthesizes the approved dialogue through the selected audio
+adapter, but it does not guarantee perfect lip-sync, persistent character
+identity or scene continuity. Those still depend on provider capabilities and
+must be evaluated by creative QC.
 
 ## Safety and workflow boundaries
 
