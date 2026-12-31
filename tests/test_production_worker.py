@@ -135,7 +135,7 @@ class ProductionWorkerTests(unittest.TestCase):
         self.assertEqual(len(request.dialogue_lines), 2)
         self.assertEqual(request.dialogue_lines[0]["character"], "Mara")
         self.assertEqual(request.dialogue_lines[1]["text"], "Let's go.")
-        self.assertEqual(request.voice_profiles["Tom"]["voice_profile"], "Light tenor")
+        self.assertEqual(request.voice_profiles["Tom"]["voice_profile"], "Light tenor.")
 
     def test_audio_request_rejects_speakers_missing_from_canon(self):
         with self.assertRaises(ValueError):
