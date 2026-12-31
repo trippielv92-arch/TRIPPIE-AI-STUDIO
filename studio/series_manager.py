@@ -75,6 +75,7 @@ def init_series_schema(db_path="data/studio.db"):
             summary TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'planned',
             human_reviewed INTEGER NOT NULL DEFAULT 0,
+            autonomous_approved INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(story_id, episode_number),
@@ -131,6 +132,9 @@ def init_series_schema(db_path="data/studio.db"):
         story_columns = {row["name"] for row in db.execute("PRAGMA table_info(stories)").fetchall()}
         if "master_story_reviewed" not in story_columns:
             db.execute("ALTER TABLE stories ADD COLUMN master_story_reviewed INTEGER NOT NULL DEFAULT 0")
+        episode_columns = {row["name"] for row in db.execute("PRAGMA table_info(episodes)").fetchall()}
+        if "autonomous_approved" not in episode_columns:
+            db.execute("ALTER TABLE episodes ADD COLUMN autonomous_approved INTEGER NOT NULL DEFAULT 0")
         db.commit()
 
 
@@ -402,7 +406,8 @@ def save_episode_script(
             """
             UPDATE episodes
             SET script_path=?, script_artifact_id=?, summary=?,
-                status='script_ready', updated_at=CURRENT_TIMESTAMP
+                status='script_ready', human_reviewed=0, autonomous_approved=0,
+                updated_at=CURRENT_TIMESTAMP
             WHERE id=?
             """,
             (script_path, artifact_id, str(summary).strip(), episode_id),
@@ -459,12 +464,14 @@ def set_episode_status(
             """
             UPDATE episodes
             SET status=?, human_reviewed=?,
+                autonomous_approved=CASE WHEN ?=1 THEN 0 ELSE autonomous_approved END,
                 updated_at=CURRENT_TIMESTAMP
             WHERE id=?
             """,
             (
                 status,
                 1 if human_reviewed else episode["human_reviewed"],
+                1 if human_reviewed else 0,
                 episode_id,
             ),
         )
@@ -478,6 +485,49 @@ def set_episode_status(
         )
         db.commit()
 
+    return get_episode(db_path, episode_id)
+
+
+def approve_episode_autonomously(db_path, episode_id, reason):
+    """Record a validated autonomous approval without claiming human review."""
+    reason = str(reason or "").strip()
+    if not reason:
+        raise ValueError("An autonomous approval reason is required.")
+
+    init_series_schema(db_path)
+    with closing(connect(db_path)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        episode = db.execute(
+            """
+            SELECT e.*, s.master_story_reviewed
+            FROM episodes e JOIN stories s ON s.id=e.story_id
+            WHERE e.id=?
+            """,
+            (episode_id,),
+        ).fetchone()
+        if not episode:
+            raise ValueError("Episode does not exist.")
+        if not episode["script_path"] or episode["status"] != "script_ready":
+            raise ValueError("A saved, script-ready episode is required.")
+        if not episode["master_story_reviewed"]:
+            raise ValueError("The master story must be human-reviewed first.")
+        db.execute(
+            """
+            UPDATE episodes
+            SET human_reviewed=0, autonomous_approved=1,
+                updated_at=CURRENT_TIMESTAMP
+            WHERE id=?
+            """,
+            (episode_id,),
+        )
+        _event(
+            db,
+            episode["story_id"],
+            "episode_script_autonomously_approved",
+            reason,
+            episode_id,
+        )
+        db.commit()
     return get_episode(db_path, episode_id)
 
 
