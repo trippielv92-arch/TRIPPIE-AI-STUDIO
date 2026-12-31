@@ -128,6 +128,9 @@ def init_series_schema(db_path="data/studio.db"):
         CREATE INDEX IF NOT EXISTS idx_production_queue_status
         ON production_queue(queue_status, id);
         """)
+        story_columns = {row["name"] for row in db.execute("PRAGMA table_info(stories)").fetchall()}
+        if "master_story_reviewed" not in story_columns:
+            db.execute("ALTER TABLE stories ADD COLUMN master_story_reviewed INTEGER NOT NULL DEFAULT 0")
         db.commit()
 
 
@@ -728,10 +731,11 @@ def set_story_documents(
             UPDATE stories
             SET master_story_path=?,
                 series_bible_path=?,
+                master_story_reviewed=CASE WHEN ?=1 THEN 0 ELSE master_story_reviewed END,
                 updated_at=CURRENT_TIMESTAMP
             WHERE id=?
             """,
-            (master_path, bible_path, story_id),
+            (master_path, bible_path, 1 if master_story_path is not None else 0, story_id),
         )
 
         _event(

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Creative Studio · TRIPPIE AI STUDIO{% endblock %}
+{% block heading %}Creative development{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <span class="eyebrow">STORY DEVELOPMENT WORKSPACE</span>
+  <h1>Build the story before the film.</h1>
+  <p>Create a series plan, establish a master-story canon, then develop and review one episode script at a time. This workspace does not generate video or publish content.</p>
+</div>
+<div class="two-col">
+  <section class="panel">
+    <h2>Create a series</h2>
+    <p class="tiny-note">Submitting this form asks the active Thinker Agent to generate the series bible and complete episode roadmap using Gemini. This consumes API quota.</p>
+    <form method="post" action="{{ url_for('main.create_creative_story') }}">
+      <label>Series title</label>
+      <input name="title" maxlength="160" placeholder="e.g. Billionaire's Hidden Daughter" required>
+      <label>Content category</label>
+      <select name="category" required>{% for category in categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select>
+      <label>Core premise</label>
+      <textarea name="premise" rows="5" maxlength="5000" placeholder="Who is the story about, what do they want, and what stands in their way?" required></textarea>
+      <label>Planned episode count (1–100)</label>
+      <input type="number" name="planned_episode_count" min="1" max="100" value="10" required>
+      <label>Target audience</label>
+      <input name="target_audience" value="General audience" maxlength="120">
+      <label>Format</label>
+      <select name="format"><option>Episodic</option><option>Serialized drama</option><option>Anthology</option><option>Short-form series</option></select>
+      <label>Additional creative requirements (one per line)</label>
+      <textarea name="requirements" rows="3" placeholder="Character and tone preferences, boundaries, themes..."></textarea>
+      <button class="button primary" type="submit">Generate series bible + roadmap</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Workflow gates</h2>
+    <div class="metric-row"><span>1. Series plan</span><strong>Bible + complete roadmap</strong></div>
+    <div class="metric-row"><span>2. Master story</span><strong>Generate, edit, review</strong></div>
+    <div class="metric-row"><span>3. Episode scripts</span><strong>One at a time</strong></div>
+    <div class="metric-row"><span>4. Human review</span><strong>Required before hand-off</strong></div>
+    <div class="notice warning"><strong>Production boundary</strong><p>Reviewing a script does not pass video QA or authorize production. The video generator is not connected, and this dashboard will not activate the Video Producer, queue video jobs, connect social accounts or publish.</p></div>
+  </section>
+</div>
+<section class="panel queue-panel">
+  <div class="panel-head"><div><span class="eyebrow">YOUR PROJECTS</span><h2>Series library</h2></div><span class="local-pill">{{ stories|length }} series</span></div>
+  {% if stories %}
+  <div class="table-wrap"><table><thead><tr><th>Series</th><th>Category</th><th>Episodes</th><th>Master story</th><th>Status</th><th>Open</th></tr></thead><tbody>
+  {% for story in stories %}
+    <tr>
+      <td><strong>{{ story.title }}</strong><small>{{ story.story_code }} · {{ story.created_at }}</small></td>
+      <td>{{ story.category }}</td>
+      <td>{{ story.planned_episode_count }}</td>
+      <td>{% if story.master_story_path %}{% if story.master_story_reviewed %}<span class="status approved">Reviewed</span>{% else %}<span class="status queued">Needs review</span>{% endif %}{% else %}<span class="status idea">Not generated</span>{% endif %}</td>
+      <td><span class="status {{ story.status }}">{{ story.status|replace('_',' ') }}</span></td>
+      <td><a class="button small" href="{{ url_for('main.creative_story', story_id=story.id) }}">Open series</a></td>
+    </tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty">No series yet. Create the first series using the form above.</div>{% endif %}
+</section>
+{% endblock %}

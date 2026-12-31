@@ -58,6 +58,19 @@ class TaskManagerTests(unittest.TestCase):
         self.assertEqual(task["status"], "in_progress")
         self.assertEqual(task["payload"]["message"], "Hello studio")
 
+    def test_worker_can_claim_only_the_requested_task(self):
+        first_id = create_task(
+            self.db_path, task_type="test", title="Older task", priority=90
+        )
+        requested_id = create_task(
+            self.db_path, task_type="test", title="Requested task", priority=50
+        )
+        claimed = claim_task(
+            self.db_path, self.agent_id, task_id=requested_id
+        )
+        self.assertEqual(claimed["id"], requested_id)
+        self.assertEqual(get_task(self.db_path, first_id)["status"], "pending")
+
     def test_paused_agent_cannot_claim(self):
         create_task(
             self.db_path,
