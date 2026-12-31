@@ -315,9 +315,10 @@ def collect_meta_metrics(db_path, platform):
         else:
             names = ["post_video_avg_time_watched", "post_video_complete_views_organic"]
             metrics, raw = _meta_metrics(platform, post["post_id"], names)
+            average_ms = _number(metrics.get("post_video_avg_time_watched"))
             mapped = {
-                "avg_watch_seconds": metrics.get("post_video_avg_time_watched"),
-                "views": metrics.get("post_video_complete_views_organic"),
+                "avg_watch_seconds": average_ms / 1000 if average_ms is not None else None,
+                "complete_views": metrics.get("post_video_complete_views_organic"),
             }
         save_metric_snapshot(
             db_path, platform, post["post_id"], mapped,
