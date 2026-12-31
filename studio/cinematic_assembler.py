@@ -184,7 +184,7 @@ def assemble_episode(manifest: dict | str | Path, media_root: str | Path,
                 "-pix_fmt", "yuv420p",
             ]
             if _has_audio(source):
-                command += ["-af", "aresample=48000,apad", "-c:a", "aac", "-ar", "48000", "-ac", "2"]
+                command += ["-af", "aresample=48000,apad", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest"]
             else:
                 command += [
                     "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
