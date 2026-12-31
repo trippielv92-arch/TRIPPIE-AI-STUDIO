@@ -124,6 +124,10 @@ def init_db(db_path):
     from .series_manager import init_series_schema
     init_series_schema(db_path)
 
+    # Production state tables depend on the story/episode schema above.
+    from .production_pipeline import init_pipeline_schema
+    init_pipeline_schema(db_path)
+
 
 def log_event(db_path, event, details=""):
     with connect(db_path) as db:
