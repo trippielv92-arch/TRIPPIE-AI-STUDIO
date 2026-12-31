@@ -65,13 +65,34 @@ Planning, master-story generation and episode-script generation call the configu
 
 Human-reviewed scripts are still not video-QA-passed or production-approved. This milestone does not activate the Video Producer, enqueue production, select a video provider, generate media, connect social accounts, publish or spend money. The existing video-production integrations remain future work.
 
+## Autonomous production pipeline foundation
+
+A persistent episode-production state machine now defines the agreed autonomous
+handoff: generator → technical media verification → creative QC → correction
+loop or approval → marketing → distribution → owner report. QC rejection sends
+specific findings back as a generator correction prompt. Three failed revisions
+block the episode and request owner intervention rather than creating an
+unbounded retry loop.
+
+Only one episode per series may be generating or waiting for QC. Once an episode
+passes QC, the Thinker can start the next episode while Marketing and Distribution
+continue processing the approved episode. A video can only be marked published
+when a platform result includes a confirmed post URL or post ID.
+
+The pipeline uses FFprobe to verify the incoming MP4 before creative QC. Passing
+QC requires every check to pass and no critical/major issue to remain. This is a
+workflow gate, not proof that a real multimodal QC model has inspected the video.
+
+See [Autonomous Production Pipeline](docs/AUTONOMOUS_PRODUCTION_PIPELINE.md)
+for states, function contracts, retry behaviour and remaining integrations.
+
 ## Not implemented / not connected
 
 - No video-generation provider is integrated; FFmpeg rendering is an assembly/verification capability, not generative video.
-- No complete scene-to-video production adapter or voice-generation provider is connected.
+- No complete scene-to-video production adapter or voice-generation provider is connected.\n- The autonomous episode pipeline is an orchestration foundation; no generator or multimodal QC adapter is connected yet.
 - No TikTok, YouTube, Instagram or Facebook publishing integration is connected.
 - No platform analytics integration is connected.
-- No automatic creative approval or child-safety certification exists.
+- No automatic creative approval or child-safety certification exists. Automated QC cannot certify child safety.
 - Video generation, voice generation, publishing and platform analytics remain unconnected.
 
 Provider selection must account for actual API availability, licensing, quality, data handling and cost. No paid service, publishing action or agent activation should happen without owner approval.
