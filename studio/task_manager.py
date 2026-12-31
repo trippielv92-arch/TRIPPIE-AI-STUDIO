@@ -272,6 +272,7 @@ def claim_task(
     agent_id,
     lease_seconds=300,
     allowed_task_types=None,
+    task_id=None,
 ):
     """
     Atomically claim a pending task or recover this agent's expired lease.
@@ -283,6 +284,11 @@ def claim_task(
         raise ValueError("Lease must be an integer.")
     if not 30 <= lease_seconds <= 3600:
         raise ValueError("Lease must be between 30 and 3600 seconds.")
+
+    if task_id is not None and (
+        not isinstance(task_id, int) or isinstance(task_id, bool) or task_id < 1
+    ):
+        raise ValueError("task_id must be a positive integer.")
 
     if allowed_task_types is not None:
         allowed_task_types = list(dict.fromkeys(allowed_task_types))
@@ -334,6 +340,10 @@ def claim_task(
             placeholders = ",".join("?" for _ in allowed_task_types)
             query += f" AND task_type IN ({placeholders})"
             params.extend(allowed_task_types)
+
+        if task_id is not None:
+            query += " AND id=?"
+            params.append(task_id)
 
         query += " ORDER BY priority DESC, id ASC LIMIT 1"
 
