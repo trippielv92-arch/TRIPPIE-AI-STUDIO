@@ -10,6 +10,7 @@ import json
 from contextlib import closing
 
 from .db import connect
+from .series_manager import init_series_schema
 from .media_verifier import verify_incoming_video
 
 PIPELINE_STATES = {
@@ -33,6 +34,7 @@ def _dump(value):
 
 def init_pipeline_schema(db_path="data/studio.db"):
     """Create the pipeline table without replacing existing studio data."""
+    init_series_schema(db_path)
     with closing(connect(db_path)) as db:
         db.executescript(
             """
@@ -120,8 +122,11 @@ def start_episode_generation(db_path, episode_id, generation_prompt):
 
         if not episode["script_path"]:
             raise ValueError("An episode script is required before generation.")
-        if not episode["human_reviewed"]:
-            raise ValueError("The episode script must be reviewed before generation.")
+        if not episode["human_reviewed"] and not episode["autonomous_approved"]:
+            raise ValueError(
+                "The episode script must be human-reviewed or explicitly approved "
+                "by the opt-in autonomous production policy before generation."
+            )
         if not episode["master_story_reviewed"]:
             raise ValueError("The master story must be reviewed before generation.")
 
