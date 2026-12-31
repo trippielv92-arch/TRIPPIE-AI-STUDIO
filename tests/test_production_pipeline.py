@@ -190,7 +190,7 @@ class ProductionPipelineTests(unittest.TestCase):
         )
         self.assertEqual(pipeline["state"], "distribution_pending")
 
-        with self.assertRaisesRegex(ValueError, "confirmed platform result"):
+        with self.assertRaisesRegex(ValueError, "confirmed post URL or platform post ID"):
             record_distribution_result(
                 self.db_path,
                 self.episodes[0],
