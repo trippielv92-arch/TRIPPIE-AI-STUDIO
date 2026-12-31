@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from studio import create_app
 from studio.db import connect, init_db
 from studio.reporting_worker import (
     create_owner_report,
@@ -30,6 +31,17 @@ class ReportingWorkerTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_reports_pages_render_and_show_report_preview(self):
+        app = create_app()
+        app.config.update(TESTING=True, DATABASE=self.db_path)
+        result = create_owner_report(self.db_path)
+        client = app.test_client()
+        listing = client.get("/reports")
+        self.assertEqual(listing.status_code, 200)
+        detail = client.get(f"/reports/{result['report_id']}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn(b"Owner Report", detail.data)
 
     def test_report_agent_must_be_active(self):
         with connect(self.db_path) as db:
