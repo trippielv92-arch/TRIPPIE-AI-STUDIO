@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .audio_providers import UnconfiguredAudioProvider, get_audio_provider
 from .episode_writer import generate_episode_script
-from .production_pipeline import get_episode_pipeline, start_episode_generation
+from .production_pipeline import get_episode_pipeline, init_pipeline_schema, start_episode_generation
 from .series_manager import (
     get_story,
     list_episodes,
@@ -97,6 +97,8 @@ def run_once(
         return {"status": "paused", "message": "The active Thinker Agent is required."}
     if not producer or producer["status"] != "active":
         return {"status": "paused", "message": "The Video Producer must be active."}
+
+    init_pipeline_schema(db_path)
 
     # Do not queue another episode while any episode is generating or waiting
     # for QC. This deliberately keeps the global production queue conservative.
